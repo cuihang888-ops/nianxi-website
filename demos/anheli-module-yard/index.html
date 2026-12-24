@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>安和里 · 林间小院</title>
+  <title>安和里 · 瑞丽大地图</title>
   <style>
     :root{color-scheme:light;--cream:#fffbef;--ink:#334a40;--quiet:#647267;--sage:#3e6554;--rim:#e2dfce;--pink:#bd766c;font:16px/1.55 "PingFang SC","Microsoft YaHei UI",system-ui,sans-serif}
     *{box-sizing:border-box}
@@ -78,7 +78,7 @@
     .farm button:disabled,.product button:disabled{opacity:.48;cursor:default}
     .farm label{display:grid;gap:3px;margin:8px 0;font-size:.78rem}
     .farm select{max-width:100%;border:1px solid var(--rim);border-radius:7px;background:#fffdf3;color:var(--ink)}
-    #farm-plot-state,#farm-inventory,#farm-feedback,#house-price{margin:7px 0 0;font-size:.76rem;color:var(--quiet);overflow-wrap:anywhere}
+    #farm-plot-state,#farm-inventory,#farm-feedback,#field-work-summary,#operating-summary,#house-price{margin:7px 0 0;font-size:.76rem;color:var(--quiet);overflow-wrap:anywhere}
     #crop-price{color:var(--quiet);font-size:.72rem}
     #house-price{display:block;margin-bottom:6px}
     #housing-panel[data-mode="estate"] :is(.building-options,.site-picker,.home-options),
@@ -132,7 +132,7 @@
 <body>
 <main>
   <header class="masthead">
-    <div class="identity"><span class="mark" aria-hidden="true"></span><div><p class="place">安和里</p><h1>林间小院</h1></div></div>
+    <div class="identity"><span class="mark" aria-hidden="true"></span><div><p class="place">安和里 · 瑞丽</p><h1>瑞丽大地图</h1></div></div>
     <p class="hint">点地面走路 · 拖动画面转视角</p>
   </header>
   <div class="layout">
@@ -143,13 +143,16 @@
         <div class="sky-clock" aria-label="季节和时段">
           <button data-action="season" title="切换季节预览">春</button>
           <button data-action="time-of-day" title="切换时段预览">白天</button>
+          <button data-action="camera-mode" title="切换透视3D与微缩模型镜头" aria-pressed="true">透视3D</button>
         </div>
         <output id="message" aria-live="polite">点「安家」选地建房，或点「圈地」建篱笆。</output>
         <div id="yard-stick" class="yard-stick" aria-hidden="true"></div>
       </div>
       <div class="commands">
         <button class="action" data-action="settle-home">安家</button>
-        <button class="action" data-action="fence-land">圈地</button>
+        <button class="action" data-action="fence-land">圈地买地</button>
+        <button class="action" data-action="homestead-land">圈宅地</button>
+        <button class="quiet" data-action="rest-home">回家休息</button>
         <button class="quiet" data-action="rename-player">改名字</button>
         <button class="action" data-action="market">去集市</button>
         <button class="action" data-action="home-route" hidden>回小院</button>
@@ -167,6 +170,9 @@
         <button class="quiet" data-action="land-larger">放大</button>
         <button class="action" data-action="buy-plot" hidden disabled>买下田地</button>
         <button class="action" data-action="build-fence" hidden>补建篱笆</button>
+        <button class="action" data-action="plan-house" hidden>规划建房区</button>
+        <button class="action" data-action="plan-field" hidden>规划种植区</button>
+        <button class="action" data-action="plan-paddock" hidden>规划养殖区</button>
         <button class="quiet" data-action="sell-plot" hidden disabled>卖出</button>
         <button class="quiet" data-action="survey-close" hidden>结束选地</button>
       </section>
@@ -181,6 +187,8 @@
         <button class="action" data-action="irrigate" hidden>浇水</button>
         <button class="action" data-action="fertilize" hidden>施肥</button>
         <button class="action" data-action="harvest" hidden>收获</button>
+        <button class="action" data-action="explore" hidden>探索</button>
+        <button class="action" data-action="talk" hidden>搭话</button>
       </div>
     </article>
     <aside class="tools">
@@ -190,6 +198,7 @@
         <div class="farm-buttons">
           <button class="quiet" data-action="lake-route">去湖边</button>
           <button class="quiet" data-action="north-bank-route">去北岸步道</button>
+          <button class="quiet" data-action="big-map-route">探索瑞丽</button>
           <button class="quiet" data-action="pen-route">去羊圈</button>
           <button class="quiet" data-action="field-route" hidden>去田地</button>
           <button class="quiet" data-action="eat">吃饭</button>
@@ -199,7 +208,7 @@
       </details>
       <details class="heritage">
         <summary>初到安和里</summary>
-        <p>从湖边钓一条鱼，去集市换第一笔安币。想安家时，选一块宅地和喜欢的房型。买田后可到集市买种子，圈好篱笆后可养动物。</p>
+        <p>从弄莫湖和瑞丽大道出发，向西去喊沙、一寨两国、弄岛，向东去姐勒金塔、独树成林、莫里瀑布和畹町，向南过瑞丽江到姐告。想安家时，选一块宅地和喜欢的房型。</p>
       </details>
       <details class="heritage" id="fish-journal" hidden>
         <summary>鱼类手记</summary>
@@ -212,6 +221,16 @@
         <strong id="city-balance"></strong>
         <p id="city-receipts"></p>
         <button class="quiet" data-action="switch-player" hidden>切换本机试买角色</button>
+        <p id="trade-status"></p>
+        <p id="job-status"></p>
+        <div class="farm-buttons">
+          <button class="quiet" data-action="process-goods" hidden>加工坊加工</button>
+          <button class="quiet" data-action="sell-processed" hidden>卖出特产</button>
+          <button class="quiet" data-action="fulfill-order" hidden>交付集市订单</button>
+          <button class="quiet" data-action="buy-snack" hidden>买集市小吃</button>
+          <button class="quiet" data-action="hire-worker" hidden>聘帮工打理</button>
+          <button class="quiet" data-action="apply-job" hidden>去大户应聘</button>
+        </div>
       </details>
       <section class="farm" aria-label="田地和种子" id="field-options" hidden>
         <header><h2>田地与种子</h2></header>
@@ -219,6 +238,7 @@
           <select id="plot-picker" aria-label="选择自己的田地"><option value="">还没有田地</option></select>
         </label>
         <p id="farm-plot-state"></p>
+        <p id="field-work-summary"></p>
         <label>作物
           <select id="crop-picker"></select>
         </label>
@@ -229,6 +249,7 @@
           <button class="quiet" data-action="sell-crops">卖出收成</button>
         </div>
         <p id="farm-inventory"></p>
+        <p id="operating-summary"></p>
         <p id="farm-feedback" aria-live="polite"></p>
       </section>
       <details class="livestock-market" id="livestock-market" hidden>

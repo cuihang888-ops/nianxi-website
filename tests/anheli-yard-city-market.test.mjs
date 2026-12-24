@@ -562,3 +562,22 @@ test('a stale parcel quote or failed write cannot change the ownership or the ac
   assert.equal(economy.plots.length,1);
   assert.deepEqual(time.open().plots,economy.plots);
 });
+
+test('a failed city save rolls back the whole batch planting and can be retried once',()=>{
+  const time=fixture();
+  const economy=time.open();
+  economy.buyPlot({x:0,z:10,size:3,purpose:'field'});
+  economy.buyPlot({x:4,z:10,size:3,purpose:'field'});
+  economy.buySeed('rice',2);
+  const ids=economy.plots.map(plot=>plot.id);
+  const before=economy.snapshot();
+  time.failWrites();
+  assert.match(economy.plantPlots(ids,'rice',time.now),/无法保存/);
+  assert.deepEqual(economy.snapshot(),before);
+  assert.deepEqual(time.open().snapshot(),before);
+  time.resumeWrites();
+  assert.match(economy.plantPlots(ids,'rice',time.now),/已在 2 块田播种/);
+  assert.equal(economy.seeds.rice,0);
+  assert.equal(economy.energy,before.energy-8);
+  assert.deepEqual(time.open().plots.map(plot=>plot.crop),['rice','rice']);
+});

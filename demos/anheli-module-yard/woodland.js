@@ -8,6 +8,7 @@ import {addRuiliStreet} from './ruili-street-model.js';
 import {pointInPlot,plotWidth} from './yard-land.js';
 import {homeSites} from './yard-home-sites.js';
 import {createYardNameplate} from './nameplates.js';
+import {bigMapFieldBlock,bigMapHeight} from './big-map.js';
 
 const lake={x:-15.5,z:-5.9,rx:7.4,rz:4.75,level:-.28};
 const TAU=Math.PI*2;
@@ -16,10 +17,10 @@ const castingReach=3.2;
 const lakesideHomeSites=homeSites.filter(site=>site.id!=='yard');
 export const lakeArrival=Object.freeze({x:-12.1,z:.95});
 const seasonalLooks={
-  spring:{land:['#b6ba78','#527653','#a28a69'],woods:['#96af70','#6c925d'],meadow:['#9cb26c','#749867'],petals:['#e9a5a8','#ecd49f']},
-  summer:{land:['#acb779','#436a50','#938364'],woods:['#709a65','#487958'],meadow:['#8ea45e','#698d56'],petals:['#dfac85','#dac4d2']},
-  autumn:{land:['#c3aa6e','#7c7850','#a79168'],woods:['#c49558','#768954'],meadow:['#bca466','#9a9c65'],petals:['#e1bb81','#c99579']},
-  winter:{land:['#b5b194','#697e70','#9b947f'],woods:['#a3ab91','#6b8779'],meadow:['#adad91','#819484'],petals:['#dbcabb','#b2b7aa']},
+  spring:{land:['#b6ba78','#527653','#a28a69'],woods:['#96af70','#6c925d'],meadow:['#9cb26c','#749867'],petals:['#e9a5a8','#ecd49f'],trail:['#c9b98f','#a99a76'],road:'#b7a67f',trailFlower:'#efaebc',trailFlowerCount:1},
+  summer:{land:['#acb779','#436a50','#938364'],woods:['#709a65','#487958'],meadow:['#8ea45e','#698d56'],petals:['#dfac85','#dac4d2'],trail:['#bfae82','#998a68'],road:'#ab9a72',trailFlower:'#f0c3bc',trailFlowerCount:.74},
+  autumn:{land:['#c3aa6e','#7c7850','#a79168'],woods:['#c49558','#768954'],meadow:['#bca466','#9a9c65'],petals:['#e1bb81','#c99579'],trail:['#c8a978','#a1815c'],road:'#b49368',trailFlower:'#dfa15f',trailFlowerCount:.56},
+  winter:{land:['#b5b194','#697e70','#9b947f'],woods:['#a3ab91','#6b8779'],meadow:['#adad91','#819484'],petals:['#dbcabb','#b2b7aa'],trail:['#c2bda6','#a8a28d'],road:'#b3ab94',trailFlower:'#d8d8c8',trailFlowerCount:.22},
 };
 function outline(angle) {
   const original=1+.052*Math.sin(angle*3+.65)+.032*Math.cos(angle*5-.85);
@@ -59,7 +60,7 @@ const nearLakesideHome=(x,z,padding)=>z<-20&&lakesideHomeSites.some(site=>homeSi
 const inHomeView=(x,z)=>lakesideHomeSites.some(({front})=>
   Math.abs(x-front.x)<3.2&&z>=front.z-2.5&&z<front.z+7);
 
-export function groundHeight(x,z) {
+function coreGroundHeight(x,z) {
   const edge=THREE.MathUtils.smoothstep(Math.max(Math.abs(x)/13,z/11,-z/9),.69,1.46);
   const height=edge*(2.6*hill(x,z,-22,-19,11,11)+3.4*hill(x,z,15,-21,11,10)+.65*Math.sin(x*.2)*Math.cos(z*.20));
   const radius=lakeRadius(x,z);
@@ -73,6 +74,16 @@ export function groundHeight(x,z) {
   }
   const shoulder=THREE.MathUtils.smoothstep(avenueGap(x,z),avenueHalfWidth+.25,avenueHalfWidth+2);
   return THREE.MathUtils.lerp(.035,land,shoulder*(1-streetTerrainBlend(x,z)));
+}
+
+export function groundHeight(x,z) {
+  const core=coreGroundHeight(x,z);
+  const dx=Math.max(-38-x,0,x-60);
+  const dz=Math.max(-38-z,0,z-28);
+  const outside=Math.hypot(dx,dz);
+  if(!outside)return core;
+  const blend=THREE.MathUtils.smoothstep(outside,0,15);
+  return THREE.MathUtils.lerp(core,bigMapHeight(x,z),blend);
 }
 export const pondBlocks=(x,z)=>lakeRadius(x,z)<1.038;
 export const surveySurfaceHeight=(x,z)=>Math.max(groundHeight(x,z),lake.level+.03);
@@ -323,11 +334,13 @@ const originalTrailGap=(x,z)=>Math.min(routeGap(x,z,pathPoints),routeGap(x,z,lak
 const trailGap=(x,z)=>Math.min(originalTrailGap(x,z),routeGap(x,z,farBankTrail)-.53);
 
 export function fieldTerrainBlock(x,z) {
+  if(x<-38||x>60||z<-38||z>28)return bigMapFieldBlock(x,z);
   if(lakeRadius(x,z)<1.11)return '这块地贴着水岸。';
   if(avenueGap(x,z)<1.9||trailGap(x,z)<.85)return '这块地占用公共道路。';
   if(nearLakesideHome(x,z,.42))return '这块地属于湖畔宅地。';
   if(streetReserved(x,z,.1))return '这块地属于街区或公共集市。';
-  if(fixedTrees.some(([treeX,treeZ])=>Math.hypot(x-treeX,z-treeZ)<.73))return '这块地上有树。';
+  // Any empty land that is not water or a steep mountain can be claimed;
+  // trees on a claimed plot are simply cleared by the new owner.
   return '';
 }
 
@@ -435,6 +448,9 @@ function addMeadow(group,random) {
 function addStoneWalk(group,random) {
   const slabs=[];
   const soil=[];
+  const edgeStones=[];
+  const trailFlowers=[];
+  const trailFlowerCores=[];
   const shades=['#c6b48b','#bbb091','#b7aa8e','#d0bf9c','#b5a180','#c7bfa2'];
   for(const route of [pathPoints,lakesideTrail]){
     const curve=new THREE.CatmullRomCurve3(route.map(([x,z])=>new THREE.Vector3(x,0,z)));
@@ -454,10 +470,50 @@ function addStoneWalk(group,random) {
           .17+random()*.17,random()*TAU,shades[index%shades.length],.04,.06];
         if(!pondBlocks(x,z))slabs.push(slab);
       }
+      if(byLake&&index%3===0){
+        for(const side of [-1,1]){
+          const offset=side*(.94+random()*.16);
+          const x=point.x+tangent.z*offset+(random()-.5)*.12;
+          const z=point.z-tangent.x*offset+(random()-.5)*.12;
+          if(pondBlocks(x,z))continue;
+          const size=.10+random()*.13;
+          edgeStones.push([x,groundHeight(x,z)+size*.22,z,size*1.35,size*.62,size,random()*TAU,
+            shades[(index+(side>0?2:0))%shades.length],.08,.1]);
+          if(index%6===0&&random()<.72){
+            for(let flower=0;flower<4;flower++){
+              const fx=x+(random()-.5)*.42,fz=z+(random()-.5)*.36;
+              if(pondBlocks(fx,fz)||trailGap(fx,fz)<.78)continue;
+              const ground=groundHeight(fx,fz);
+              const height=.24+random()*.28;
+              const size=.052+random()*.052;
+              trailFlowers.push([fx,ground+height,fz,size,size*.58,size,random()*TAU,'#ffffff']);
+              trailFlowerCores.push([fx,ground+height+size*.42,fz,size*.4,size*.32,size*.4,random()*TAU,'#e2bd69']);
+            }
+          }
+        }
+      }
     }
   }
-  batches(group,new THREE.CylinderGeometry(1,1,.25,12),standard(),soil);
-  batches(group,new THREE.CylinderGeometry(.87,1,.20,7,1),standard(),slabs);
+  const soilMesh=batches(group,new THREE.CylinderGeometry(1,1,.25,12),standard(),soil);
+  const slabsMesh=batches(group,new THREE.CylinderGeometry(.87,1,.20,7,1),standard(),slabs);
+  const edgeMesh=batches(group,new THREE.DodecahedronGeometry(1,0),standard({flatShading:true}),edgeStones);
+  const flowerMaterial=standard({roughness:.76});
+  const flowersMesh=batches(group,new THREE.IcosahedronGeometry(1,0),flowerMaterial,trailFlowers);
+  const coresMesh=batches(group,new THREE.IcosahedronGeometry(1,0),standard(),trailFlowerCores);
+  const tintSoil=seasonalTint(soilMesh,.58);
+  const tintSlabs=seasonalTint(slabsMesh,.42);
+  const tintEdge=edgeMesh?seasonalTint(edgeMesh,.34):null;
+  function setSeason(look){
+    tintSoil(look.trail);
+    tintSlabs(look.trail);
+    tintEdge?.(look.trail);
+    if(flowersMesh){
+      flowersMesh.count=Math.floor(flowersMesh.instanceMatrix.count*look.trailFlowerCount);
+      flowerMaterial.color.set(look.trailFlower);
+    }
+    if(coresMesh)coresMesh.count=flowersMesh?.count??0;
+  }
+  return {setSeason};
 }
 
 function addLakesideRoad(group,random){
@@ -499,7 +555,21 @@ function addLakesideRoad(group,random){
   const surface=new THREE.Mesh(geometry,standard({vertexColors:true,side:THREE.DoubleSide}));
   surface.receiveShadow=true;
   group.add(surface);
-  batches(group,new THREE.DodecahedronGeometry(1,0),standard({flatShading:true}),stones);
+  const stonesMesh=batches(group,new THREE.DodecahedronGeometry(1,0),standard({flatShading:true}),stones);
+  const baseColors=colors.slice();
+  const tintStones=stonesMesh?seasonalTint(stonesMesh,.36):null;
+  function setSeason(look){
+    const target=new THREE.Color(look.road);
+    const color=new THREE.Color();
+    const attribute=geometry.attributes.color;
+    for(let i=0;i<attribute.count;i++){
+      color.fromArray(baseColors,i*3).lerp(target,.30);
+      color.toArray(attribute.array,i*3);
+    }
+    attribute.needsUpdate=true;
+    tintStones?.(look.trail);
+  }
+  return {setSeason};
 }
 
 function addLakesideLanterns(group){
@@ -688,10 +758,10 @@ export function createWoodland(garden,{createCanvas=()=>document.createElement('
   const lakesideHomes=addLakesideHomes(group,createCanvas);
   addAvenue(group,randomSource(5881));
   addRuiliStreet({group,groundHeight,avenueZ,random:randomSource(38265),standard,batches,createCanvas});
-  addStoneWalk(group,random);
-  addLakesideRoad(group,randomSource(4574));
+  const stoneWalk=addStoneWalk(group,random);
+  const lakesideRoad=addLakesideRoad(group,randomSource(4574));
   const lakesideLanterns=addLakesideLanterns(group);
-  addLakeBank({group,random:randomSource(4515),standard,batches,groundHeight,shorePoint,pathGap:trailGap,waterLevel:lake.level});
+  const lakeBank=addLakeBank({group,random:randomSource(4515),standard,batches,groundHeight,shorePoint,pathGap:trailGap,waterLevel:lake.level});
   addWaterlineStones(group,randomSource(4526));
   addAvenueMarker(group,groundHeight,createCanvas);
   addStable({group,standard,batches,groundHeight});
@@ -765,6 +835,9 @@ export function createWoodland(garden,{createCanvas=()=>document.createElement('
     tintWoods(look.woods);
     meadow.setColors(look);
     waterSurface.setSeason(season);
+    stoneWalk.setSeason(look);
+    lakesideRoad.setSeason(look);
+    lakeBank.setSeason(season);
     currentSeason=season;
     return true;
   }

@@ -8,6 +8,10 @@ const productData = {
   official:{paidTier:'prestige',floorPlan:'中轴礼院',silhouette:'门楼+正堂+对称亭廊',experience:'通过仪式门楼进入前庭，在两侧凉亭和中轴正堂之间游走。',expansion:'可追加石灯路、书房与后院。'},
   merchant:{paidTier:'premium',floorPlan:'窄面深进',silhouette:'高层铺面+连续雨棚',experience:'门前檐下摆摊，穿过铺面进入后部起居空间。',expansion:'可追加货架、仓房与二层阳台。'},
   lumber_cabin:{paidTier:'starter',floorPlan:'偏置小屋',silhouette:'矮木屋+偏门廊+烟囱',experience:'推门就是小院，花箱、柴堆和烟囱构成安静的林间角落。',expansion:'可追加柴棚、菜畦与小露台。'},
+  bamboo_court:{paidTier:'starter',floorPlan:'竹篱小院',silhouette:'竹墙+草顶+篱笆院',experience:'推开竹篱门，院里有菜畦和晒台。',expansion:'可追加凉棚与花架。'},
+  river_house:{paidTier:'standard',floorPlan:'江边渔家',silhouette:'高脚木屋+晒网台',experience:'楼下放渔具，晒台上看瑞丽江。',expansion:'可追加小码头与鱼篓架。'},
+  tea_house:{paidTier:'standard',floorPlan:'茶山木楼',silhouette:'双层木楼+晒茶台',experience:'一楼炒茶，二楼推窗就是茶山。',expansion:'可追加茶窖与观景廊。'},
+  garden_villa:{paidTier:'premium',floorPlan:'花园洋房',silhouette:'浅墙红瓦+花园露台',experience:'露台对着花园，鸡蛋花开满墙角。',expansion:'可追加泳池与阳光房。'},
   simple_shed:{paidTier:'free',floorPlan:'单间敞棚',silhouette:'低矮草棚+单侧斜檐',experience:'一张床、一只凳子和半开放门廊，适合最初安家。',expansion:'可追加侧棚、储物架与篱笆。'},
 };const choices = [
   {id:'lumber_cabin',name:'林间木屋',role:'平民',description:'一层木石住宅，窗前有花箱，进门只需迈过一阶石台。',tier:0,base:.25,approachDepth:.85},
@@ -44,7 +48,18 @@ const newHouses = [
   approach:Object.freeze({x:0,z:choice.depth/2+.65}),
 }));
 
-export const heritageHouses = Object.freeze(existingHouses.slice(1));
+const extraHouses = [
+  {id:'bamboo_court',name:'竹篱小院',description:'竹墙草顶，篱笆围出一个小院。',width:4.6,depth:3.8,base:.14},
+  {id:'river_house',name:'江边渔家',description:'高脚木屋配晒网台，适合江边安家。',width:5.2,depth:4.2,base:.14},
+  {id:'tea_house',name:'茶山木楼',description:'双层木楼带晒茶台，茶香满屋。',width:5.6,depth:4.6,base:.14},
+  {id:'garden_villa',name:'花园洋房',description:'浅墙红瓦，花园露台对着坝子。',width:7.2,depth:5.6,base:.14},
+].map(choice => Object.freeze({
+  ...choice,raised:false,product:productData[choice.id],
+  door:Object.freeze({x:0,z:choice.depth/2,y:choice.base,width:.95,height:1.8}),
+  approach:Object.freeze({x:0,z:choice.depth/2+.85}),
+}));
+
+export const heritageHouses = Object.freeze([...existingHouses.slice(1),...extraHouses]);
 export const primaryHouses = Object.freeze([...newHouses.slice(0,4),existingHouses[0],newHouses[4]]);
 export const houseChoices = Object.freeze([...primaryHouses,...heritageHouses]);
 
@@ -59,6 +74,10 @@ const designs = {
   brick_dai:{roof:['#e4a28b','#bf7e68','#975b53','#754a45'],walls:['#eedac0','#c8ad94','#c0a38d'],stone:['#e3cdb3','#b19b86','#cdb49e'],crest:6.99,curve:.29,sweep:.25,kind:'plaster',trim:'#956c55',width:.62,tile:.44},
   myanmar_villa:{roof:['#e4ad8e','#c28168','#a26155','#81534b'],walls:['#f1dfbe','#cdb795','#bfa587'],stone:['#e2caa6','#b39a74','#c2a785'],crest:7.83,curve:.61,sweep:.62,kind:'plaster',trim:'#9b7558',width:.68,tile:.46},
   dai_stilt:{roof:['#9fb4a1','#657f78','#4a6261','#394e51'],walls:['#e7cf9c','#c19a67','#aa865c'],stone:['#c4ad80','#927658','#a58966'],crest:7.05,curve:.59,sweep:.76,kind:'bamboo',trim:'#876544',width:.57,tile:.47},
+  bamboo_court:{roof:['#c9b078','#a8905c','#8a7448','#6e5c3a'],walls:['#dcc490','#b89c62','#a8895a'],stone:['#c4ad80','#927658','#a58966'],crest:4.6,curve:.34,sweep:.4,kind:'bamboo',trim:'#7a6238',width:.6,tile:.5},
+  river_house:{roof:['#8aa8a0','#5f7f78','#48655e','#364e48'],walls:['#e2cda2','#bfa276','#ab8f66'],stone:['#b8a88e','#8f7f68','#a2947c'],crest:5.6,curve:.42,sweep:.5,kind:'timber',trim:'#6e563e',width:.62,tile:.46},
+  tea_house:{roof:['#7d9a72','#5c7a54','#46603f','#34482f'],walls:['#e8d6ae','#c4a878','#b09668'],stone:['#c2ae8e','#97835f','#aa9878'],crest:7.0,curve:.3,sweep:.34,kind:'timber',trim:'#5e6e42',width:.64,tile:.45},
+  garden_villa:{roof:['#e0a184','#c27c62','#a05e4a','#7e4a3c'],walls:['#f4e6c4','#d8c096','#c6ab80'],stone:['#dcc8a8','#b09a76','#c2ac88'],crest:7.4,curve:.26,sweep:.3,kind:'plaster',trim:'#9a7250',width:.66,tile:.44},
 };
 const clamp = (value,low,high)=>Math.min(high,Math.max(low,value));
 const blend = (a,b,t) => {

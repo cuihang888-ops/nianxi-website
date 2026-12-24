@@ -24,6 +24,26 @@ const designs = {
     plaster: '#d1a571', timber: '#8f6849', stone: ['#b6a082','#d5bea0','#a99274','#c7b295'],
     roof: ['#4d6666','#546d6c','#5e746f','#627975','#6a7d73'], fascia: '#384d49', shutters: '#a38158',
   },
+  bamboo_court: {
+    floors: 1, ridge: 4.6, sweep: .34, bend: .4, skew: .1,
+    plaster: '#dcc490', timber: '#7a6238', stone: ['#b6a082','#d5bea0','#a99274','#c7b295'],
+    roof: ['#a8905c','#b89c62','#c9b078','#9c8452','#b0945e'], fascia: '#6e5c3a', shutters: '#8a7448',
+  },
+  river_house: {
+    floors: 1, ridge: 5.6, sweep: .42, bend: .5, skew: .12,
+    plaster: '#e2cda2', timber: '#6e563e', stone: ['#a89a84','#c2b298','#b0a088','#c8baa2'],
+    roof: ['#5f7f78','#6b8c84','#77988e','#55746c','#819e94'], fascia: '#364e48', shutters: '#7a8c72',
+  },
+  tea_house: {
+    floors: 2, ridge: 7.0, sweep: .3, bend: .34, skew: 0,
+    plaster: '#e8d6ae', timber: '#5e6e42', stone: ['#b2a084','#cbb894','#baa888','#d2c2a2'],
+    roof: ['#5c7a54','#68865e','#74926a','#526e4c','#7e9c72'], fascia: '#34482f', shutters: '#7d9a72',
+  },
+  garden_villa: {
+    floors: 2, ridge: 7.4, sweep: .26, bend: .3, skew: .08,
+    plaster: '#f4e6c4', timber: '#9a7250', stone: ['#c8b294','#e0caa8','#d0ba98','#e6d4b4'],
+    roof: ['#c27c62','#cc8668','#d49072','#ba745a','#da9a7c'], fascia: '#7e4a3c', shutters: '#a8b894',
+  },
 };
 
 function seededRandom(seed) {

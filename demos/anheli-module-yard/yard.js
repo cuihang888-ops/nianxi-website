@@ -1,7 +1,8 @@
 import Flora from '../../src/open-world/vendor/content-flora.cjs';
-import {streetBlocks,streetEast} from './ruili-street.js';
+import {streetBlocks} from './ruili-street.js';
+import {BIG_MAP_BOUNDS} from './big-map.js';
 
-export const bounds = {minX:-34.5,maxX:streetEast,minZ:-34,maxZ:24};
+export const bounds = BIG_MAP_BOUNDS;
 export const houseSite = {x:-1.8,z:-3.4};
 const gardenBeds = [
   {x:-7.4,z:5.3,w:3.2,d:1.6,id:'herbs',label:'茶苗',plant:'tea'},

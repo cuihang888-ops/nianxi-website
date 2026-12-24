@@ -14,6 +14,18 @@ const looks = {
     shoe: '#76543c', style: 'crop' },
   fairYouth: { skin: '#eeb998', hair: '#764932', top: '#6b9298', edge: '#d8aa66', trousers: '#546987',
     shoe: '#dbc9a7', style: 'cap' },
+  jingpoGirl: { skin: '#e8b08a', hair: '#2e2226', top: '#7a4a6b', edge: '#d9b36a', trousers: '#4a3a52',
+    shoe: '#6e4a3a', style: 'bun' },
+  achangBoy: { skin: '#dfa87e', hair: '#2c2622', top: '#4a6b8a', edge: '#e0c184', trousers: '#3e4a56',
+    shoe: '#5c4632', style: 'crop' },
+  daiGranny: { skin: '#eec39e', hair: '#c9c2b8', top: '#8a6b9e', edge: '#e8d8b0', trousers: '#5a4a68',
+    shoe: '#6e5a4a', style: 'bun' },
+  teaFarmer: { skin: '#d9a276', hair: '#3a322a', top: '#5a7a4a', edge: '#d8c88a', trousers: '#4a5638',
+    shoe: '#6b5138', style: 'cap' },
+  jadeCarver: { skin: '#e6b28c', hair: '#26221f', top: '#3e6b62', edge: '#a8d8c8', trousers: '#3a4a48',
+    shoe: '#54443a', style: 'crop' },
+  marketTrader: { skin: '#e2ac82', hair: '#33281f', top: '#b07a3a', edge: '#f0d8a0', trousers: '#5e4632',
+    shoe: '#7a5a3c', style: 'cap' },
 };
 
 const coats = [

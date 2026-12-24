@@ -80,9 +80,14 @@ export function createLandSurvey(group,groundHeight) {
       const half=size/2;
       const width=.115;
       addPad(face,null,groundHeight,x,z,size,size,.229);
-      for(const edge of [-1,1]){
-        addPad(marks,null,groundHeight,x,z+edge*(half-width/2),size,width,.244);
-        addPad(marks,null,groundHeight,x+edge*(half-width/2),z,width,size-2*width,.244);
+      // Dashed outline: the parcel boundary before you commit.
+      const dash=.62,gap=.42;
+      for(let offset=-half;offset<half;offset+=dash+gap){
+        const length=Math.min(dash,half-offset);
+        for(const edge of [-1,1]){
+          addPad(marks,null,groundHeight,x+offset+length/2,z+edge*(half-width/2),length,width,.244);
+          addPad(marks,null,groundHeight,x+edge*(half-width/2),z+offset+length/2,width,length,.244);
+        }
       }
       setGeometry(fill,padGeometry(face));
       setGeometry(outline,padGeometry(marks));

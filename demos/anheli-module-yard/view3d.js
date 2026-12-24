@@ -8,9 +8,11 @@ import {createWoodland,groundHeight,surveySurfaceHeight} from './woodland.js';
 import {marketCenter} from './ruili-street.js';
 import {createVacantSign} from './ruili-street-model.js';
 import {createYardNameplate} from './nameplates.js';
+import {createBigMap} from './big-map-model.js';
+import {villagers as basinVillagers,villagerDisplayName} from './villagers.js';
 
 const entryYaw=.40;
-const entryPitch=.60;
+const entryPitch=.54;
 const worldDistance=37;
 const ray=new THREE.Raycaster();
 const cursor=new THREE.Vector2();
@@ -38,12 +40,12 @@ function lighting(scene) {
   sunlight.target.position.set(0,0,-2);
   sunlight.castShadow=true;
   sunlight.shadow.mapSize.set(1536,1536);
-  sunlight.shadow.camera.left=-25;
-  sunlight.shadow.camera.right=23;
-  sunlight.shadow.camera.bottom=-24;
-  sunlight.shadow.camera.top=20;
+  sunlight.shadow.camera.left=-30;
+  sunlight.shadow.camera.right=30;
+  sunlight.shadow.camera.bottom=-30;
+  sunlight.shadow.camera.top=30;
   sunlight.shadow.camera.near=1;
-  sunlight.shadow.camera.far=63;
+  sunlight.shadow.camera.far=95;
   sunlight.shadow.normalBias=.039;
   sunlight.shadow.bias=-.00014;
   sunlight.shadow.radius=2.5;
@@ -141,7 +143,7 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
   renderer.shadowMap.autoUpdate=false;
   const scene=new THREE.Scene();
   scene.background=new THREE.Color('#cbd9ad');
-  scene.fog=new THREE.Fog('#cbd9ad',42,83);
+  scene.fog=new THREE.Fog('#cbd9ad',48,155);
   const lights=lighting(scene);
   const renderFishing=createFishingVisual(scene);
   const destinationRing=new THREE.Mesh(new THREE.RingGeometry(.77,1,32).rotateX(-Math.PI/2),
@@ -158,6 +160,8 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
 
   const woodland=createWoodland(garden,{createCanvas,survival});
   scene.add(woodland.group);
+  const bigMap=createBigMap({groundHeight,createCanvas});
+  scene.add(bigMap.group);
   const fields=createFields(scene,groundHeight,surveySurfaceHeight);
   const lanternBox=new THREE.BoxGeometry();
   const lanternFrame=new THREE.MeshStandardMaterial({color:'#674d3a',roughness:.92});
@@ -178,10 +182,11 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
     scene.add(lantern);
     return {lantern,light};
   });
-  let visibleSeason;
+  let visibleSeason,lanternLevel=0;
   function updateSky(day) {
     if(day.season!==visibleSeason){
       woodland.setSeason(day.season);
+      bigMap.setSeason(day.season);
       visibleSeason=day.season;
     }
     const index=skyStops.findIndex(stop=>stop.hour>day.hour);
@@ -193,7 +198,7 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
     lights.sunlight.color.copy(before.sun).lerp(after.sun,blend);
     lights.ambient.intensity=THREE.MathUtils.lerp(before.fill,after.fill,blend);
     lights.sunlight.intensity=THREE.MathUtils.lerp(before.key,after.key,blend);
-    const lanternLevel=1-THREE.MathUtils.smoothstep(lights.sunlight.intensity,.70,1.92);
+    lanternLevel=1-THREE.MathUtils.smoothstep(lights.sunlight.intensity,.70,1.92);
     woodland.setLanternLevel(lanternLevel);
     lanternGlass.emissiveIntensity=1.65*lanternLevel;
     for(const {light} of homeLanterns){
@@ -201,8 +206,12 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
       light.intensity=20*lanternLevel;
     }
   }
-  const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,115);
-  let shadowRegion='yard';
+  const orthoCamera=new THREE.OrthographicCamera(-1,1,1,-1,.1,320);
+  const perspectiveCamera=new THREE.PerspectiveCamera(38,1,.1,340);
+  let cameraMode='perspective';
+  let camera=perspectiveCamera;
+  let viewVertical=16;
+  let shadowCell='';
   let yaw=entryYaw,pitch=entryPitch,width=1,height=1,zoom=false,survey=false;
   const houses=new Map();
   const villagers=new Map();
@@ -226,6 +235,69 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
   const headScreen=new THREE.Vector3();
   const houseSignScreen=new THREE.Vector3();
   scene.add(playerShadow,playerNameplate.sprite,homeNameplate.sprite,otherNameplate.sprite);
+  // Basin villagers: strangers are labelled by place, friends by real name.
+  const npcModels=basinVillagers.map((person,index)=>{
+    const model=createVillager(person.avatar);
+    const plate=createYardNameplate(createCanvas,{depthTest:false});
+    plate.setText(villagerDisplayName(person,null));
+    scene.add(model.root,plate.sprite);
+    return {person,model,plate,phase:index*1.37};
+  });
+  // City amenities funded by the system treasury appear near the market.
+  const amenityGroup=new THREE.Group();
+  scene.add(amenityGroup);
+  let amenityKey='';
+  function setAmenities(amenities){
+    const key=JSON.stringify(amenities);
+    if(key===amenityKey)return;
+    amenityKey=key;
+    amenityGroup.clear();
+    const box=(x,z,w,h,d,color,y=0)=>{
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
+        new THREE.MeshStandardMaterial({color,roughness:.9}));
+      mesh.position.set(x,groundHeight(x,z)+h/2+y,z);
+      mesh.castShadow=true;mesh.receiveShadow=true;
+      amenityGroup.add(mesh);
+      return mesh;
+    };
+    const sign=(x,z,text)=>{
+      const plate=createYardNameplate(createCanvas,{wood:true,depthTest:false});
+      plate.setText(text);
+      plate.resize(.62);
+      plate.sprite.position.set(x,groundHeight(x,z)+3.4,z);
+      amenityGroup.add(plate.sprite);
+    };
+    if(amenities.hospital>0){
+      box(34,2,5,2.6,4,'#f4f1e6');
+      box(34,2,5.6,.5,4.6,'#b8544a',2.6);
+      box(34,4.05,.5,1.1,.12,'#c0392b',1.2);
+      box(34,4.05,1.1,.5,.12,'#c0392b',1.2);
+      sign(34,2,'医院');
+    }
+    if(amenities.security>0){
+      box(28,18,2.6,2.2,2.6,'#e8dcc0');
+      const roof=new THREE.Mesh(new THREE.ConeGeometry(2.4,1.1,4),
+        new THREE.MeshStandardMaterial({color:'#4a6b8a',roughness:.9}));
+      roof.position.set(28,groundHeight(28,18)+2.75,18);
+      roof.rotation.y=Math.PI/4;roof.castShadow=true;
+      amenityGroup.add(roof);
+      sign(28,18,'安保亭');
+    }
+    for(let i=0;i<Math.min(6,amenities.beauty*2);i++){
+      const x=20+i*3.2,z=12.5;
+      box(x,z,2.2,.35,1.2,'#7fae5a');
+      for(let f=0;f<5;f++)box(x-.8+f*.4,z+(f%2?.25:-.25),.22,.3,.22,
+        ['#e88ca0','#f2d06b','#ffffff'][f%3],.35);
+    }
+    for(let i=0;i<Math.min(8,amenities.road*3);i++){
+      const x=14+i*5,z=8.6;
+      box(x,z,.18,1.7,.18,'#6b543a');
+      box(x,z,.42,.42,.42,'#ffd98a',1.7);
+    }
+  }
+  function setKnownVillagers(known){
+    for(const npc of npcModels)npc.plate.setText(villagerDisplayName(npc.person,known));
+  }
   let house=null,houseBounds=null,activeVillager=null,visualHeading=.35,lastWetIndex=-1,lastWetAt=null;
   let otherHouse=null,vacancySign,vacancySite=null;
   function setNames(playerName,homeSignName,otherName) {
@@ -360,15 +432,15 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
     target.z=THREE.MathUtils.lerp(target.z,marketCenter.z-.8,squareFocus*.52);
     target.y+=byStreet*.45;
     if(!zoom)vertical=Math.max(vertical,18.2*byStreet);
-    const nearStreet=player.x>(shadowRegion==='street'?21:27);
-    const nearNorthBank=player.z<(shadowRegion==='north'?-14:-19);
-    const nextShadowRegion=nearStreet?'street':nearNorthBank?'north':'yard';
-    if(shadowRegion!==nextShadowRegion){
-      shadowRegion=nextShadowRegion;
-      const offsetX=nearStreet?marketCenter.x:nearNorthBank?-16:0;
-      const offsetZ=nearNorthBank&&!nearStreet?-18:0;
-      lights.sunlight.position.set(-13+offsetX,22,10+offsetZ);
-      lights.sunlight.target.position.set(offsetX,0,-2+offsetZ);
+    // The shadow camera follows in snapped cells, so the whole basin can use
+    // one detailed shadow map instead of a few hard-coded regions.
+    const shadowX=Math.round(player.x/6)*6,shadowZ=Math.round(player.z/6)*6;
+    const nextShadowCell=shadowX+','+shadowZ;
+    if(shadowCell!==nextShadowCell){
+      shadowCell=nextShadowCell;
+      lights.sunlight.position.set(shadowX-18,31,shadowZ+14);
+      lights.sunlight.target.position.set(shadowX,0,shadowZ);
+      lights.sunlight.target.updateMatrixWorld();
       renderer.shadowMap.needsUpdate=true;
     }
     const framingCast=fishingActive(cast)&&cast.spot?.bobber;
@@ -379,19 +451,39 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
       vertical=Math.max(7.9,9.4/aspect);
       target.set((player.x+framingCast.x)/2,.65,(player.z+framingCast.z)/2);
     }
-    const streetPitch=framingCast?1.17:survey?Math.max(.95,pitch):Math.min(1.18,pitch+byStreet*.22+farBank*.19);
+    if(!survey&&!framingCast){
+      const outsideX=Math.max(-36-player.x,0,player.x-58);
+      const outsideZ=Math.max(-36-player.z,0,player.z-26);
+      const outer=THREE.MathUtils.smoothstep(Math.hypot(outsideX,outsideZ),0,18);
+      if(outer>0){
+        target.x=THREE.MathUtils.lerp(target.x,player.x,outer);
+        target.y=THREE.MathUtils.lerp(target.y,groundHeight(player.x,player.z)+1.75,outer);
+        target.z=THREE.MathUtils.lerp(target.z,player.z,outer);
+        vertical=THREE.MathUtils.lerp(vertical,compact?25:23.5,outer);
+      }
+    }
+    const outsideX2=Math.max(-36-player.x,0,player.x-58);
+    const outsideZ2=Math.max(-36-player.z,0,player.z-26);
+    const outerPitch=THREE.MathUtils.smoothstep(Math.hypot(outsideX2,outsideZ2),0,18)*.13;
+    const basePitch=(cameraMode==='perspective'?Math.max(.36,pitch-.05):pitch)+outerPitch;
+    const streetPitch=framingCast?1.17:survey?Math.max(.95,basePitch):Math.min(1.18,basePitch+byStreet*.18+farBank*.15);
     // Look from the open water during a cast so the bank's foreground crowns stay behind the angler.
     const cameraYaw=framingCast?Math.atan2(framingCast.x-player.x,framingCast.z-player.z)-.37+
       THREE.MathUtils.clamp(yaw-entryYaw,-.4,.4):yaw;
+    const perspectiveFov=compact?48:38;
+    const effectiveVertical=cameraMode==='perspective'?Math.min(vertical,compact?25:22):vertical;
+    const cameraDistance=cameraMode==='perspective'
+      ?effectiveVertical/(2*Math.tan(THREE.MathUtils.degToRad(perspectiveFov)/2))
+      :worldDistance;
     camera.position.set(
-      target.x+Math.sin(cameraYaw)*Math.cos(streetPitch)*worldDistance,
-      target.y+Math.sin(streetPitch)*worldDistance,
-      target.z+Math.cos(cameraYaw)*Math.cos(streetPitch)*worldDistance
+      target.x+Math.sin(cameraYaw)*Math.cos(streetPitch)*cameraDistance,
+      target.y+Math.sin(streetPitch)*cameraDistance,
+      target.z+Math.cos(cameraYaw)*Math.cos(streetPitch)*cameraDistance
     );
     camera.lookAt(target);
     camera.updateMatrixWorld();
     let centerX=0,centerY=0;
-    if(houseBounds&&!survey&&!zoom&&byLake===0&&byAvenue===0&&byStable===0&&farBank===0&&houseBounds.max.x-houseBounds.min.x>7.6){
+    if(cameraMode==='orthographic'&&houseBounds&&!survey&&!zoom&&byLake===0&&byAvenue===0&&byStable===0&&farBank===0&&houseBounds.max.x-houseBounds.min.x>7.6){
       const cameraBounds=new THREE.Box3();
       const corners=new THREE.Vector3();
       for(const x of [houseBounds.min.x,houseBounds.max.x]){
@@ -408,10 +500,16 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
       centerX=THREE.MathUtils.clamp(0,max.x+margin-horizontal/2,min.x-margin+horizontal/2);
       centerY=THREE.MathUtils.clamp(0,max.y+margin-vertical/2,min.y-margin+vertical/2);
     }
-    camera.left=centerX-vertical*aspect/2;
-    camera.right=centerX+vertical*aspect/2;
-    camera.bottom=centerY-vertical/2;
-    camera.top=centerY+vertical/2;
+    viewVertical=effectiveVertical;
+    if(cameraMode==='perspective'){
+      camera.aspect=aspect;
+      camera.fov=perspectiveFov;
+    }else{
+      camera.left=centerX-vertical*aspect/2;
+      camera.right=centerX+vertical*aspect/2;
+      camera.bottom=centerY-vertical/2;
+      camera.top=centerY+vertical/2;
+    }
     camera.updateProjectionMatrix();
   }
 
@@ -430,7 +528,7 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
   function pickGround(x,y) {
     cursor.set(x/width*2-1,1-y/height*2);
     ray.setFromCamera(cursor,camera);
-    const [hit]=ray.intersectObjects(woodland.groundSurfaces,false);
+    const [hit]=ray.intersectObjects([...woodland.groundSurfaces,bigMap.groundSurface],false);
     return hit?{x:hit.point.x,z:hit.point.z}:null;
   }
 
@@ -489,7 +587,7 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
   }
 
   function placeNameplates(){
-    const worldPerPixel=(camera.top-camera.bottom)/Math.max(1,height);
+    const worldPerPixel=viewVertical/Math.max(1,height);
     otherNameplate.resize(worldPerPixel*30);
     otherNameplate.sprite.position.copy(otherSignAnchor);
     const headHeight=26,signHeight=30;
@@ -520,6 +618,7 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
     updateCamera(player,cast);
     updateSky(day);
     woodland.animateLake(time,THREE.MathUtils.smoothstep(lights.sunlight.intensity,.55,2.57));
+    bigMap.update(player,time,lanternLevel);
     if(woodland.setMeadowPlots(plots))renderer.shadowMap.needsUpdate=true;
     if(paddocks&&fields.updatePaddocks(paddocks))renderer.shadowMap.needsUpdate=true;
     fields.update(plots,now);
@@ -535,6 +634,21 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
     activeVillager.root.position.set(player.x,groundHeight(player.x,player.z)+(saddle?saddle-.49:.018),player.z);
     activeVillager.root.rotation.y=visualHeading;
     activeVillager.animate(time,player.walking,Boolean(saddle),fishingActive(cast));
+    for(const npc of npcModels){
+      const wanderX=npc.person.x+Math.sin(time*.11+npc.phase)*1.6;
+      const wanderZ=npc.person.z+Math.cos(time*.09+npc.phase)*1.6;
+      const near=Math.hypot(wanderX-player.x,wanderZ-player.z)<62;
+      npc.model.root.visible=near;
+      npc.plate.sprite.visible=near;
+      if(!near)continue;
+      const ground=groundHeight(wanderX,wanderZ);
+      npc.model.root.position.set(wanderX,ground+.018,wanderZ);
+      npc.model.root.rotation.y=Math.atan2(Math.cos(time*.11+npc.phase),-Math.sin(time*.09+npc.phase));
+      npc.model.animate(time,true);
+      const worldPerPixel=viewVertical/Math.max(1,height);
+      npc.plate.resize(worldPerPixel*24);
+      npc.plate.sprite.position.set(wanderX,ground+1.95,wanderZ);
+    }
     placeNameplates();
     renderFishing(player,cast,time);
     const destinationAge=(now-destinationMarkedAt)/620;
@@ -622,18 +736,21 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
   }
 
   return {
-    resize,frame,project,pickGround,hitSheep,hitHorse,setHouse,setOtherHouse,setConstruction,setEstateVacant,setNames,houseCard,portrait,fields,markDestination,
+    resize,frame,project,pickGround,hitSheep,hitHorse,setHouse,setOtherHouse,setConstruction,setEstateVacant,setNames,setKnownVillagers,setAmenities,houseCard,portrait,fields,markDestination,
     dispose(){
       playerNameplate.dispose();homeNameplate.dispose();otherNameplate.dispose();
+      for(const npc of npcModels)npc.plate.dispose();
       lanternBox.dispose();lanternFrame.dispose();lanternGlass.dispose();
-      woodland.disposeLakeside();renderer.dispose();
+      woodland.disposeLakeside();bigMap.dispose();renderer.dispose();
     },
     setClaimedHomeSites:woodland.setClaimedHomeSites,
     setSurvey(value){survey=value;},
     getHouseBounds(){return houseBounds&&{min:houseBounds.min.toArray(),max:houseBounds.max.toArray()};},
     setZoom(value){zoom=value;},
-    orbit(dx,dy){yaw-=dx*.007;pitch=THREE.MathUtils.clamp(pitch+dy*.004,.35,1.15);},
-    getCamera(){return {yaw,pitch,zoom};},
-    getStats(){return {...renderStats,pixelRatio:renderer.getPixelRatio(),bufferWidth:canvas.width,bufferHeight:canvas.height};},
+    orbit(dx,dy){yaw-=dx*.007;pitch=THREE.MathUtils.clamp(pitch+dy*.004,.32,1.15);},
+    setCameraMode(mode){cameraMode=mode==='orthographic'?'orthographic':'perspective';camera=cameraMode==='perspective'?perspectiveCamera:orthoCamera;return cameraMode;},
+    setExploration(discovered){bigMap.setDiscovered(discovered);},
+    getCamera(){return {yaw,pitch,zoom,mode:cameraMode};},
+    getStats(){return {...renderStats,pixelRatio:renderer.getPixelRatio(),bufferWidth:canvas.width,bufferHeight:canvas.height,bigMap:bigMap.stats()};},
   };
 }

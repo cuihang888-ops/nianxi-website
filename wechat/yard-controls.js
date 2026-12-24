@@ -5,14 +5,14 @@ const actionLabels={
   'build-house':'选地建房', 'shop-homes':'购买现房', 'housing-close':'关闭', 'housing-back':'返回安家',
   'home-sites':'只买宅地', 'buy-home-site':'买下宅地', 'sell-home-site':'卖出空宅地', 'visit-home-site':'去看地',
   'rename-player':'改名字',
-  'north-bank-route':'北岸步道', 'field-route':'我的田地', 'route-cancel':'停下', 'fish-log':'鱼类手记',
+  'north-bank-route':'北岸步道', 'big-map-route':'探索瑞丽', explore:'探索', 'camera-mode':'透视3D', 'field-route':'我的田地', 'route-cancel':'停下', 'fish-log':'鱼类手记',
   'survey-close':'完成选地', 'land-smaller':'缩小', 'land-larger':'放大', 'pen-land':'选地建围栏',
   fishing:'下竿', 'lake-route':'去湖边', 'pen-route':'去围栏',
   reel:'收竿', 'buy-plot':'买地', zoom:'近看', eat:'吃饭', 'market-help':'领开荒补助',
   sow:'播种', irrigate:'浇水', fertilize:'施肥', harvest:'收获', 'buy-seed':'购买种子',
   'buy-seed-pack':'买3份',
-  'sell-crops':'卖出收成', 'sell-plot':'退回空田', 'sell-goods':'卖出畜产',
-  'sell-fish':'卖出鱼获', 'house-upgrade':'开工建造', 'house-sell':'挂牌出售宅院',
+  'sell-crops':'卖出收成', 'talk':'搭话', 'homestead-land':'圈地买地', 'plan-house':'规划建房', 'plan-field':'规划种植', 'plan-paddock':'规划养殖', 'rest-home':'回家休息', 'hire-worker':'聘帮工', 'apply-job':'去应聘', 'sell-plot':'退回空田', 'sell-goods':'卖出畜产',
+  'sell-fish':'卖出鱼获', 'process-goods':'加工坊加工', 'sell-processed':'卖出特产', 'fulfill-order':'交付订单', 'buy-snack':'买小吃', 'house-upgrade':'开工建造', 'house-sell':'挂牌出售宅院',
   'house-repair':'修缮住宅', 'buy-used-house':'买入宅院',
   'house-cancel-sale':'取消挂牌', 'switch-player':'切换试玩角色',
 };
@@ -76,12 +76,12 @@ const homeActions=['build-house','shop-homes','home-sites','land'];
 const surveyActions=['land-smaller','land-larger','buy-plot','build-fence','sell-plot'];
 const surveyLabels=['land-legend','land-quote','land-help'];
 const surveyColors=['#315b34','#385c89','#844d4e'];
-const localActions=['fishing','reel','fish-log','sow','irrigate','fertilize','harvest','interact','livestock','mount'];
+const localActions=['fishing','reel','fish-log','sow','irrigate','fertilize','harvest','interact','livestock','mount','explore','talk'];
 const panelTitles={farm:'田地与农产',market:'牲畜与饲料',fish:'出售鱼获',home:'安家',house:'选地建房',estate:'购买现房',site:'宅基地',city:'城主账本',pen:'围栏',settings:'菜单',explore:'去逛逛',guide:'初到安和里',journal:'鱼类手记'};
 const inventoryLabels=['livestock-capacity','goods-basket','livestock-result','livestock-storage'];
 const panelContent={
-  farm:{actions:['buy-seed','buy-seed-pack','sell-crops'],labels:['farm-plot-state','crop-price','farm-inventory','farm-feedback'],pickers:['plot-picker','crop-picker']},
-  market:{actions:['sell-goods'],labels:inventoryLabels},
+  farm:{actions:['buy-seed','buy-seed-pack','sell-crops'],labels:['farm-plot-state','field-work-summary','crop-price','farm-inventory','operating-summary','farm-feedback'],pickers:['plot-picker','crop-picker']},
+  market:{actions:['sell-goods','process-goods','sell-processed','fulfill-order','buy-snack'],labels:inventoryLabels},
   pen:{actions:['pen-land'],labels:inventoryLabels},
   fish:{actions:['sell-fish'],labels:['fish-basket','fish-quote','fish-feedback','fish-catalog']},
   home:{actions:homeActions,labels:['house-progress','housing-result']},
@@ -91,8 +91,8 @@ const panelContent={
   estate:{actions:['housing-back','buy-used-house'],labels:['housing-guide','estate-summary','housing-result']},
   site:{actions:['housing-back','build-house','buy-home-site','sell-home-site','visit-home-site'],labels:['housing-guide','home-site-status','home-site-price','housing-result'],pickers:['home-site-picker']},
   city:{actions:['switch-player'],labels:['player-role','city-balance','city-receipts']},
-  settings:{actions:['lake-route','pen-route','season','time-of-day','eat','market-help'],choice:'avatar'},
-  explore:{actions:['lake-route','north-bank-route','pen-route','field-route']},
+  settings:{actions:['lake-route','pen-route','season','time-of-day','camera-mode','eat','market-help'],choice:'avatar'},
+  explore:{actions:['big-map-route','lake-route','north-bank-route','pen-route','field-route']},
   journal:{labels:['fish-discoveries','fish-basket','fish-feedback']},
 };
 
@@ -424,7 +424,7 @@ export function createYardCanvasUI(controls,canvas){
     const overlapsQuickActions=panelX<left+Math.min(usable,182);
     const preferredHeight=active==='house'&&housingMode&&!choosingHouse
       ?265
-      :({home:181,estate:224,site:322,explore:190,guide:225,journal:194}[active]??382);
+      :({home:181,estate:224,site:322,explore:232,guide:225,journal:194}[active]??382);
     const panelY=Math.max(top+(overlapsQuickActions?102:51),panelBottom-Math.min(height*.66,preferredHeight));
     const panelHeight=panelBottom-panelY;
     if(panelHeight<75)return true;
@@ -475,19 +475,21 @@ export function createYardCanvasUI(controls,canvas){
     };
     if(active==='farm'){
       line('farm-plot-state');
+      line('field-work-summary');
       picker('plot-picker',panelLeft,y,(inside-4)/2);
       picker('crop-picker',panelLeft+(inside+4)/2,y,(inside-4)/2);
       y+=39;
       line('crop-price');
       actionRow(['buy-seed','buy-seed-pack']);
       line('farm-inventory');
+      line('operating-summary');
       actionRow(['sell-crops']);
       line('farm-feedback');
     }else if(active==='market'||active==='pen'){
       if(active==='pen')actionRow(['pen-land']);
       line('livestock-capacity');
       line('goods-basket');
-      if(active==='market')actionRow(['sell-goods']);
+      if(active==='market')actionRow(['sell-goods','process-goods','sell-processed','fulfill-order','buy-snack']);
       line('livestock-result');
       if(!element('livestock-storage').hidden)line('livestock-storage');
       for(const row of element('livestock-inventory').children){

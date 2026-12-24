@@ -4,6 +4,12 @@ export const people = Object.freeze([
   {id:'daiGirl',name:'傣家姑娘',coat:'#bd655c',trim:'#efb280',lower:'#53506b',hair:'#3c2b2c',shoes:'#865143',background:'#c79986'},
   {id:'daiBoy',name:'傣家少年',coat:'#e2c595',trim:'#568477',lower:'#43645e',hair:'#382e28',shoes:'#745444',background:'#a0b18c'},
   {id:'fairYouth',name:'小院帮手',coat:'#66838e',trim:'#d8a561',lower:'#4e6376',hair:'#6e4832',shoes:'#dfc6a5',background:'#8aa7a0'},
+  {id:'jingpoGirl',name:'景颇姑娘',coat:'#7a4a6b',trim:'#d9b36a',lower:'#4a3a52',hair:'#2e2226',shoes:'#6e4a3a',background:'#b58aa4'},
+  {id:'achangBoy',name:'阿昌小哥',coat:'#4a6b8a',trim:'#e0c184',lower:'#3e4a56',hair:'#2c2622',shoes:'#5c4632',background:'#8fa8ba'},
+  {id:'daiGranny',name:'傣家阿婆',coat:'#8a6b9e',trim:'#e8d8b0',lower:'#5a4a68',hair:'#c9c2b8',shoes:'#6e5a4a',background:'#c2b2cc'},
+  {id:'teaFarmer',name:'茶农阿叔',coat:'#5a7a4a',trim:'#d8c88a',lower:'#4a5638',hair:'#3a322a',shoes:'#6b5138',background:'#a4ba8e'},
+  {id:'jadeCarver',name:'玉石匠',coat:'#3e6b62',trim:'#a8d8c8',lower:'#3a4a48',hair:'#26221f',shoes:'#54443a',background:'#8ab8ac'},
+  {id:'marketTrader',name:'赶集商人',coat:'#b07a3a',trim:'#f0d8a0',lower:'#5e4632',hair:'#33281f',shoes:'#7a5a3c',background:'#d8b184'},
 ]);
 
 const catalog = Avatar.catalog();

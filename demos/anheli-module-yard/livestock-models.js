@@ -63,11 +63,13 @@ const birdLooks = {
     headHeight:.566,headZ:.294,legHeight:.13,tail:'#c7ac7b'},
   goose:{body:['#eedfc7','#e6dfce','#c4d0c5'],wing:'#c0c6b5',bill:'#ca8954',feet:'#bd8659',
     headHeight:1.06,headZ:.317,legHeight:.235,longNeck:true,tail:'#b3b8a4'},
+  peacock:{body:['#3e7a8c','#35707e','#4a8a7a'],wing:'#2e6b5e',bill:'#8a7a5e',feet:'#7a6a52',
+    headHeight:.92,headZ:.3,legHeight:.2,longNeck:true,tail:'#3e9a7a',crest:true},
 };
 
 function bird(species,index){
   const look=birdLooks[species],color=look.body[index];
-  const isChicken=species==='chicken',isGoose=species==='goose';
+  const isChicken=species==='chicken',isGoose=species==='goose',isPeacock=species==='peacock';
   const body=[
     oval(color,[0,isGoose?.47:.37,-.04],[isGoose?.285:.265,isGoose?.25:.22,isChicken?.345:.402]),
     oval(color,[0,isGoose?.50:.40,.15],[.203,.193,.249],[-.25,0,0]),
@@ -77,6 +79,10 @@ function bird(species,index){
       oval(look.wing,[side*.193,isGoose?.47:.37,-.087],[.104,.126,.278],[.13,0,side*.16]),
       oval(color,[side*.220,isGoose?.51:.41,-.056],[.088,.105,.235],[.17,0,side*.17]),
       oval(look.tail,[side*.045,isGoose?.48:.406,-.340],[.095,.081,.139],[isChicken?.86:.36,0,side*.13]),
+    );
+    if(isPeacock)for(let i=0;i<3;i++)body.push(
+      oval(i%2?'#4ab08a':'#357a9a',[side*(.1+i*.13),.62+i*.16,-.42],[.075,.3,.045],[.5,0,side*(.25+i*.3)]),
+      oval('#e8c85a',[side*(.1+i*.13),.86+i*.16,-.5],[.045,.06,.03],[.5,0,side*(.25+i*.3)]),
     );
   }
   if(isChicken)body.push(oval(look.tail,[0,.55,-.336],[.116,.205,.084],[.8,0,0]));
@@ -218,8 +224,29 @@ function grazingAnimal(species,index){
   };
 }
 
+function beehive(index){
+  const wood=['#c9a86a','#bfa05e','#d2b078'][index];
+  const body=[
+    oval(wood,[0,.3,0],[.34,.3,.3]),
+    oval('#a8874e',[0,.52,0],[.37,.07,.33]),
+    oval('#8a6e3e',[0,.62,0],[.3,.06,.27]),
+    oval('#5e4a2e',[0,.3,.3],[.09,.06,.03]),
+    oval('#e8c85a',[.22,.78,.1],[.05,.04,.07]),
+    oval('#e8c85a',[-.26,.72,-.08],[.045,.035,.06]),
+    oval('#e8c85a',[.05,.86,-.2],[.04,.032,.055]),
+  ];
+  const foot=[oval('#8a6e3e',[0,-.05,0],[.05,.08,.05])];
+  return {
+    body:geometry(body),head:geometry([oval('#e8c85a',[0,.95,.16],[.045,.04,.06])]),
+    foot:geometry(foot),tail:null,headOffset:[0,0,0],
+    feet:[[-.24,.1,-.2],[.24,.1,-.2],[-.24,.1,.2],[.24,.1,.2]],
+    tailOffset:[0,0,0],motion:'hop',
+  };
+}
+
 const builders = {
   chicken:index=>bird('chicken',index),duck:index=>bird('duck',index),goose:index=>bird('goose',index),
+  peacock:index=>bird('peacock',index),bee:beehive,
   rabbit:bunny,cattle:index=>grazingAnimal('cattle',index),horse:index=>grazingAnimal('horse',index),
 };
 

@@ -148,7 +148,49 @@ function tea(mature) {
   return parts;
 }
 
-const species={rice,corn,tobacco,coffee,tea};
+function banana(mature) {
+  const parts=[];
+  stem(parts,'#7a9a58',.42,.055,.84);
+  for(let i=0;i<5;i++){
+    const yaw=i*1.26;
+    leaf(parts,i%2?'#6f9a4e':'#86b05e',Math.cos(yaw)*.22,.92,-Math.sin(yaw)*.22,.34,.035,.13,yaw,-.42);
+  }
+  if(mature)leaf(parts,'#e8c85a',.09,.62,.05,.09,.17,.09,.2,-.3);
+  return parts;
+}
+function pineapple(mature) {
+  const parts=[];
+  for(let i=0;i<7;i++){
+    const yaw=i*.9;
+    leaf(parts,i%2?'#5e8a52':'#74985e',Math.cos(yaw)*.13,.2,-Math.sin(yaw)*.13,.2,.03,.055,yaw,-.55);
+  }
+  if(mature){
+    leaf(parts,'#d8a84e',0,.3,0,.11,.16,.11);
+    leaf(parts,'#5e8a52',0,.5,0,.07,.1,.07);
+  }
+  return parts;
+}
+function chili(mature) {
+  const parts=[];
+  leaf(parts,'#557c46',0,.26,0,.3,.2,.24);
+  leaf(parts,'#688c52',-.12,.36,.04,.2,.15,.17,.3,.1);
+  leaf(parts,'#75985c',.13,.34,-.03,.19,.14,.16,-.3,-.1);
+  if(mature)for(let i=0;i<5;i++){
+    const yaw=i*1.26;
+    leaf(parts,'#c24a3a',Math.cos(yaw)*.2,.3,-Math.sin(yaw)*.2,.035,.09,.035,yaw,-.4);
+  }
+  return parts;
+}
+function sugarcane(mature) {
+  const parts=[];
+  for(let i=0;i<4;i++){
+    const x=(i%2-.5)*.16,z=(Math.floor(i/2)-.5)*.16;
+    stem(parts,mature?'#a8a86a':'#7a9a5e',.55,.032,1.1,x,z,0,(i-1.5)*.05);
+    leaf(parts,'#7fa35e',x,.98,z,.26,.028,.06,i*1.7,-.5);
+  }
+  return parts;
+}
+const species={rice,corn,tobacco,coffee,tea,banana,pineapple,chili,sugarcane};
 
 function modelFor(crop,stage) {
   const key=stage==='dry'?stage:crop+'-'+stage;

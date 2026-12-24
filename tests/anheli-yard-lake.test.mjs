@@ -42,3 +42,59 @@ test('roadside home sites are flat, outside water, and reachable from the existi
     }
   }
 });
+
+test('lake water and bank change as distinct seasons without moving the shoreline',async()=>{
+  const THREE=await import('three');
+  const {addSeasonalWater}=await import('../demos/anheli-module-yard/lake-season-water.js');
+  const {addLakeBank}=await import('../demos/anheli-module-yard/lake-bank.js');
+  const standard=(options={})=>new THREE.MeshStandardMaterial({roughness:.92,...options});
+  function batches(parent,geometry,material,items,{cast=false,receive=true}={}){
+    if(!items.length)return undefined;
+    const mesh=new THREE.InstancedMesh(geometry,material,items.length);
+    const node=new THREE.Object3D();
+    const tint=new THREE.Color();
+    items.forEach(([x,y,z,sx,sy,sz,yaw,color,pitch=0,roll=0],index)=>{
+      node.position.set(x,y,z);
+      node.scale.set(sx,sy,sz);
+      node.rotation.set(pitch,yaw,roll);
+      node.updateMatrix();
+      mesh.setMatrixAt(index,node.matrix);
+      mesh.setColorAt(index,tint.set(color));
+    });
+    mesh.castShadow=cast;
+    mesh.receiveShadow=receive;
+    parent.add(mesh);
+    return mesh;
+  }
+  let seed=4513;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const shorePoint=(angle,radius=1)=>({x:-15.5+Math.cos(angle)*7.4*radius,z:-5.9+Math.sin(angle)*4.75*radius});
+  const lakeRadius=(x,z)=>Math.hypot((x+15.5)/7.4,(z+5.9)/4.75);
+  const water=addSeasonalWater(new THREE.Group(),{
+    level:-.28,shorePoint,waterEdge:1.033,segments:72,lakeRadius,random,batches,standard,
+  });
+  const states={};
+  for(const season of ['spring','summer','autumn','winter']){
+    assert.equal(water.setSeason(season),true);
+    states[season]=water.seasonState();
+  }
+  assert.equal(water.setSeason('monsoon'),false);
+  assert.ok(states.summer.ripple>states.spring.ripple);
+  assert.ok(states.winter.ripple<states.autumn.ripple);
+  assert.ok(states.autumn.floatingCount>states.spring.floatingCount);
+  assert.ok(states.summer.padScale>states.winter.padScale);
+  assert.ok(states.winter.foam>states.summer.foam);
+
+  const bank=addLakeBank({
+    group:new THREE.Group(),random,standard,batches,groundHeight,shorePoint,
+    pathGap:()=>2,waterLevel:-.28,
+  });
+  const bankStates={};
+  for(const season of ['spring','summer','autumn','winter']){
+    assert.equal(bank.setSeason(season),true);
+    bankStates[season]=bank.seasonState();
+  }
+  assert.ok(bankStates.spring.flowerCount>bankStates.winter.flowerCount);
+  assert.ok(bankStates.summer.leafScale>bankStates.winter.leafScale);
+  assert.ok(bankStates.autumn.headScale>bankStates.spring.headScale);
+});

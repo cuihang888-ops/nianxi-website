@@ -1,11 +1,11 @@
 import {fishCatalog} from './fishing.js';
-import {cityHomeWearMilliseconds,cropFertilizer,crops,cropWork,fishBasketCapacity,fishMarket,landMarket,livestockTypes} from './economy-config.js';
+import {cityHomeWearMilliseconds,cropFertilizer,crops,cropWork,fishBasketCapacity,fishMarket,landMarket,livestockTypes,marketSnacks,processedGoods} from './economy-config.js';
 import {gameDayMilliseconds} from './yard-clock.js';
 import {listYardEstate,purchaseYardEstate,residentIds} from './yard-estate-market.js';
 import {paddockCapacity,plotPurpose,plotResaleValue,plotSizes,plotWidth,plotsOverlap,quoteYardFence,quoteYardLand} from './yard-land.js';
 import {houseChoices} from './houses.js';
 import {homeSiteById,houseFitsSite} from './yard-home-sites.js';
-export {crops,livestockTypes};
+export {crops,livestockTypes,marketSnacks,processedGoods};
 
 export const loanHorse = Object.freeze({id:'loan-horse', species:'horse', x:14.55, z:8.9});
 export const livestockLimit=9;
@@ -15,12 +15,14 @@ export const plotResale=landMarket.legacyResale;
 export const homePrices=Object.freeze({
   lumber_cabin:0, simple_shed:0, dai_stilt:650, brick_dai:900, myanmar_villa:1250,
   merchant:1500, official:2400, landlord:2800, grand_estate:4500,
+  bamboo_court:520, river_house:760, tea_house:980, garden_villa:1800,
 });
 export const survivalHomePrices=Object.freeze({...homePrices,lumber_cabin:420,simple_shed:180});
 export const homesteadPrice=300;
 export const homeBuildSeconds=Object.freeze({
   simple_shed:9, lumber_cabin:18, dai_stilt:25, brick_dai:31, myanmar_villa:43,
   merchant:52, official:68, landlord:80, grand_estate:110,
+  bamboo_court:22, river_house:30, tea_house:38, garden_villa:60,
 });
 const homeWearMilliseconds=3*gameDayMilliseconds;
 const minimumCondition=50;
@@ -82,7 +84,7 @@ const animalSlotKey=animal=>`${animal.paddockId??'public'}:${animal.slot}`;
 
 function validPlotTerms(plot,cityMarket){
   if(plot.size===undefined&&plot.purpose===undefined&&plot.price===undefined&&plot.resale===undefined)return true;
-  return cityMarket&&plotSizes.includes(plot.size)&&(plot.purpose==='field'||plot.purpose==='paddock')&&
+  return cityMarket&&plotSizes.includes(plot.size)&&(plot.purpose==='field'||plot.purpose==='paddock'||plot.purpose==='homestead'||plot.purpose==='parcel')&&
     counter(plot.price)&&plot.price>0&&counter(plot.resale)&&plot.resale<plot.price;
 }
 
@@ -103,13 +105,24 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
   const stockedSpecies=Object.keys(livestockTypes).filter(id=>livestockTypes[id].product);
   const cropIds=Object.keys(crops);
   const fishIds=Object.keys(fishCatalog);
+  const processedIds=Object.keys(processedGoods);
   const inventory=(keys,source)=>Object.fromEntries(keys.map(id=>[id,counter(source?.[id])?source[id]:0]));
+  function resolveSite(siteId,profile=state){
+    if(siteId==='custom'&&profile?.customHomeSite)
+      return {id:'custom',name:'自选宅地',x:profile.customHomeSite.x,z:profile.customHomeSite.z,
+        width:9,depth:9,price:profile.customHomeSite.price??300,
+        front:{x:profile.customHomeSite.x,z:profile.customHomeSite.z+6}};
+    return homeSiteById(siteId);
+  }
   function initialProfile(openYard){
     const defaultHomes=openYard?Object.keys(homePrices).filter(id=>homePrices[id]===0):[];
     return {
     coins:survival?10000:1000, nextId:1, animals:[], nextPlotId:1, plots:[],
     crops:inventory(cropIds), fish:inventory(fishIds), discoveredFish:[],
     seeds:inventory(cropIds), feed:inventory(stockedSpecies), goods:inventory(stockedSpecies),
+    processed:inventory(processedIds), orderDoneDay:-1,
+    customHomeSite:null, workerUntil:0, job:null, notice:'',
+    treasury:0, amenities:{road:0,beauty:0,security:0,hospital:0}, project:null,
     fishSales:null,
     homeId:openYard?'lumber_cabin':null, ownedHomes:defaultHomes, energy:100,
     homesteadOwned:openYard, homeSiteId:'yard', homeSitePrice:openYard?homesteadPrice:0,
@@ -162,7 +175,7 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
           knownHome(id)&&prices[id]>0&&counter(record?.maintainedAt)).map(([id,record])=>
           [id,{maintainedAt:record.maintainedAt}]));
         const homesteadOwned=initial.homesteadOwned||saved.homesteadOwned===true||ownedHomes.size>0||Boolean(validProject);
-        const homeSite=homeSiteById(saved.homeSiteId??'yard');
+        const homeSite=saved.homeSiteId==='custom'&&saved.customHomeSite?{id:'custom',name:'自选宅地',x:saved.customHomeSite.x,z:saved.customHomeSite.z,price:saved.customHomeSite.price??300}:homeSiteById(saved.homeSiteId??'yard');
         if(strict&&homesteadOwned&&!homeSite)return null;
         const homeSiteId=homesteadOwned?homeSite?.id??'yard':'yard';
         const homeSitePrice=homesteadOwned
@@ -177,6 +190,16 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
           plots,
           crops:inventory(cropIds,saved.crops), fish,discoveredFish,
           seeds:inventory(cropIds,saved.seeds), feed:inventory(stockedSpecies,saved.feed), goods:inventory(stockedSpecies,saved.goods),
+          processed:inventory(processedIds,saved.processed),
+          orderDoneDay:counter(saved.orderDoneDay)?saved.orderDoneDay:-1,
+          customHomeSite:saved.customHomeSite&&Number.isFinite(saved.customHomeSite.x)&&Number.isFinite(saved.customHomeSite.z)
+            ?{x:saved.customHomeSite.x,z:saved.customHomeSite.z,price:counter(saved.customHomeSite.price)?saved.customHomeSite.price:300}:null,
+          workerUntil:counter(saved.workerUntil)?saved.workerUntil:0,
+          job:saved.job&&typeof saved.job.id==='string'&&counter(saved.job.endsAt)&&counter(saved.job.wage)?saved.job:null,
+          notice:typeof saved.notice==='string'?saved.notice:'',
+          treasury:counter(saved.treasury)?saved.treasury:0,
+          amenities:Object.fromEntries(['road','beauty','security','hospital'].map(id=>[id,counter(saved.amenities?.[id])?saved.amenities[id]:0])),
+          project:saved.project&&typeof saved.project.id==='string'&&counter(saved.project.endsAt)?saved.project:null,
           fishSales:counter(saved.fishSales?.day)&&counter(saved.fishSales?.fullPriceSold)
             ?{day:saved.fishSales.day,fullPriceSold:Math.min(fishMarket.fullPriceCount,saved.fishSales.fullPriceSold)}:null,
           homeId:ownedHomes.has(saved.homeId)?saved.homeId:initial.homeId,
@@ -311,7 +334,134 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     return {...profile,homeId:id,ownedHomes,homeRecords,construction:null};
   }
 
+  // --- 打理与打工: automation needs a hired hand; villagers can work ----
+  const workerWage=60;
+  // System treasury: land money pools here and funds city amenities.
+  // Building them employs villagers, which consumes the pooled economy.
+  const amenityCatalog=[
+    {id:'road',name:'建路',cost:600,seconds:90,work:'修路铺石'},
+    {id:'beauty',name:'美化',cost:800,seconds:90,work:'种花植树'},
+    {id:'security',name:'安保',cost:1000,seconds:120,work:'巡护值守'},
+    {id:'hospital',name:'医院',cost:2000,seconds:180,work:'医馆帮工'},
+  ];
+  function nextProject(profile){
+    const options=amenityCatalog.map(item=>({...item,
+      level:profile.amenities[item.id],price:item.cost*(profile.amenities[item.id]+1)}))
+      .sort((a,b)=>a.level-b.level||a.price-b.price);
+    return options.find(item=>profile.treasury>=item.price)??null;
+  }
+  function treasuryStatus(){
+    const next=amenityCatalog.map(item=>({...item,
+      level:state.amenities[item.id],price:item.cost*(state.amenities[item.id]+1)}))
+      .sort((a,b)=>a.level-b.level||a.price-b.price)[0];
+    return {treasury:state.treasury,amenities:{...state.amenities},
+      project:state.project,next:{id:next.id,name:next.name,price:next.price}};
+  }
+  const jobCatalog=[
+    {id:'estate-farm',household:'望林大宅',work:'打理田地',wage:55,seconds:60},
+    {id:'estate-herd',household:'丰谷庄',work:'照料牲畜',wage:50,seconds:60},
+    {id:'estate-garden',household:'清和府',work:'看护花园',wage:45,seconds:50},
+    {id:'shop-help',household:'街边铺宅',work:'铺面帮工',wage:48,seconds:50},
+    {id:'tea-help',household:'茶山木楼',work:'采茶晒茶',wage:52,seconds:60},
+    {id:'river-help',household:'江边渔家',work:'晒网理鱼',wage:46,seconds:50},
+  ];
+  function jobListings(now=clock()){
+    const day=Math.floor(now/gameDayMilliseconds);
+    const listings=jobCatalog.map((job,index)=>({
+      ...job,
+      demand:(day+index)%3===0?0:1+((day+index)%2),
+      active:state.job?.id===job.id,
+    }));
+    if(state.project){
+      const item=amenityCatalog.find(entry=>entry.id===state.project.id);
+      listings.unshift({id:'project-'+item.id,household:'系统总账·'+item.name+'工程',
+        work:item.work,wage:60,seconds:60,demand:2,active:state.job?.id==='project-'+item.id,project:true});
+    }
+    return listings;
+  }
+  function applyJob(id,now=clock()){
+    if(state.job)return '你正在'+(jobCatalog.find(job=>job.id===state.job.id)?.household??'大户')+'打工，先做完这一班。';
+    const listing=jobListings(now).find(job=>job.id===id);
+    if(!listing)return '先选一户人家应聘。';
+    if(!listing.demand)return listing.household+'现在不缺人手，过些时候再来问问。';
+    if(state.energy<10)return '体力太低了，先回家休息或吃点东西再来应聘。';
+    if(listing.project&&state.treasury<listing.wage)
+      return '系统总账里钱不够发工钱了。';
+    return commit({...state,energy:state.energy-10,
+      treasury:listing.project?state.treasury-listing.wage:state.treasury,
+      job:{id,startedAt:now,endsAt:now+listing.seconds*1000,wage:listing.wage}},
+      '应聘成功：在'+listing.household+listing.work+'，约 '+listing.seconds+' 秒后结工钱 '+listing.wage+' 安币。期间可以挂机，也可以四处逛逛。');
+  }
+  function hireWorker(now=clock()){
+    if(state.workerUntil>now)return '已经聘了帮工打理，工期还没结束。';
+    if(state.coins<workerWage)return '聘帮工一天需要 '+workerWage+' 安币。';
+    return commit({...state,coins:state.coins-workerWage,workerUntil:now+gameDayMilliseconds},
+      '已聘帮工打理一天（'+workerWage+' 安币）：成熟的作物会自动收获，牲畜产物会自动收取并续喂。');
+  }
+  function restHome(){
+    if(!state.homeId)return '先建一间自己的房子，回家就能恢复体力。';
+    if(state.energy>=100)return '体力已经满了。';
+    return commit({...state,energy:100},'回到家歇了一会儿，体力恢复满了。');
+  }
+  function autoManage(profile,now){
+    if(!(profile.workerUntil>now))return null;
+    let changed=false;
+    const notices=[];
+    const cropsNext={...profile.crops};
+    const plots=profile.plots.map(plot=>{
+      if(plotPurpose(plot)==='field'&&cropStage(plot,now)==='ready'){
+        cropsNext[plot.crop]+=cropYieldForPlot(plot);
+        changed=true;
+        notices.push(crops[plot.crop].product);
+        return {...plot,...emptyField};
+      }
+      return plot;
+    });
+    const goodsNext={...profile.goods};
+    const feedNext={...profile.feed};
+    const animals=profile.animals.map(animal=>{
+      const type=livestockTypes[animal.species];
+      if(type?.product&&animal.fedAt&&now-animal.fedAt>=type.seconds*1000){
+        goodsNext[animal.species]+=1;
+        changed=true;
+        notices.push(type.product);
+        if(feedNext[animal.species]>0){feedNext[animal.species]-=1;return {...animal,fedAt:now};}
+        return {...animal,fedAt:0};
+      }
+      return animal;
+    });
+    if(!changed)return null;
+    return {...profile,plots,crops:cropsNext,goods:goodsNext,feed:feedNext,animals,
+      notice:'帮工已打理：收了'+[...new Set(notices)].join('、')+'，放进了背篓。'};
+  }
+  function takeNotice(){
+    const notice=state.notice;
+    if(notice)commit({...state,notice:''});
+    return notice;
+  }
+
   function settle(now=clock()) {
+    let profile=state;
+    if(profile.job&&now>=profile.job.endsAt){
+      const listing=jobCatalog.find(job=>job.id===profile.job.id);
+      profile={...profile,coins:profile.coins+profile.job.wage,job:null,
+        notice:'在'+(listing?.household??'大户')+'打工结工钱，收到 '+profile.job.wage+' 安币。'};
+      commit(profile);
+    }
+    const managed=autoManage(state,now);
+    if(managed)commit(managed);
+    if(state.project&&now>=state.project.endsAt){
+      const item=amenityCatalog.find(entry=>entry.id===state.project.id);
+      commit({...state,project:null,
+        amenities:{...state.amenities,[item.id]:state.amenities[item.id]+1},
+        notice:'系统总账出资的'+item.name+'工程完工了，村民们都来帮忙出的力。'});
+    }
+    if(!state.project){
+      const next=nextProject(state);
+      if(next)commit({...state,treasury:state.treasury-next.price,
+        project:{id:next.id,startedAt:now,endsAt:now+next.seconds*1000},
+        notice:'系统总账攒够了，'+next.name+'工程开工（出资 '+next.price+' 安币），需要村民来做工，去集市应聘吧。'});
+    }
     const finished=completedProfile(state,now);
     if(!city){
       if(finished)commit(finished);
@@ -465,13 +615,16 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     const {x,z,size=plotSize,purpose='field'}=point??{};
     const parcel={x,z,size,purpose};
     if(!Number.isFinite(x)||!Number.isFinite(z))return {...parcel,reason:'先在地面上选一块空地。'};
-    if(!plotSizes.includes(size)||(purpose!=='field'&&purpose!=='paddock')||(!city&&(size!==plotSize||purpose!=='field')))
+    if(!plotSizes.includes(size)||(purpose!=='field'&&purpose!=='paddock'&&purpose!=='homestead'&&purpose!=='parcel')||(!city&&(size!==plotSize||purpose!=='field')))
       return {...parcel,reason:'请选择有效的地块尺寸和用途。'};
     // Existing yard callers used an unqualified 3×3 parcel with a fixed price.
     const terms=city&&(point.size!==undefined||point.purpose!==undefined)
       ? quoteYardLand(parcel)
       : {price:plotPrice,landPrice:plotPrice,basePrice:plotPrice,avenueSurcharge:0,marketSurcharge:0,
         fenceCost:0,resale:plotResale,capacity:0};
+    if(purpose==='homestead'&&size<4)return {...parcel,...terms,reason:'宅地至少要 4×4，房子才放得下。'};
+    if(purpose==='homestead'&&state.homesteadOwned&&state.homeSiteId==='custom')
+      return {...parcel,...terms,reason:'你已经有一块自选宅地了。'};
     const quote={...parcel,...terms,reason:''};
     if(otherPlots().some(owned=>plotsOverlap(quote,owned)))return {...quote,reason:'这块地与其他居民或集市托管的地块重叠，已有归属。'};
     if(state.plots.some(owned=>plotsOverlap(quote,owned)))return {...quote,reason:'这块地和已有地块重叠了。'};
@@ -489,8 +642,49 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     if(!counter(id+1))return '暂时不能登记新地块。';
     const plot={id,x,z,...emptyField};
     if(city&&(point.size!==undefined||point.purpose!==undefined))Object.assign(plot,{size,purpose,price,resale});
-    return commit({...state,coins:state.coins-price,nextPlotId:id+1,plots:[...state.plots,plot]},
-      (purpose==='paddock'?'已建好围栏':'已买下田地')+'，花费 '+price+' 安币。');
+    const treasury=state.treasury+price;
+    if(purpose==='homestead'){
+      return commit({...state,coins:state.coins-price,treasury,nextPlotId:id+1,plots:[...state.plots,plot],
+        homesteadOwned:true,homeSiteId:'custom',homeSitePrice:price,
+        customHomeSite:{x,z,price}},
+        '已买下这块宅地，花费 '+price+' 安币进了系统总账。现在可以在「安家」里选房型建房了。');
+    }
+    if(purpose==='parcel'){
+      return commit({...state,coins:state.coins-price,treasury,nextPlotId:id+1,plots:[...state.plots,plot]},
+        '已买下这块地（'+size+'×'+size+'），'+price+' 安币进了系统总账。点这块地，自己规划建房、种植还是养殖。');
+    }
+    return commit({...state,coins:state.coins-price,treasury,nextPlotId:id+1,plots:[...state.plots,plot]},
+      (purpose==='paddock'?'已建好围栏':'已买下田地')+'，花费 '+price+' 安币进了系统总账。');
+  }
+
+  // After buying a parcel, the owner plans zones inside it for free:
+  // a house plot, planting fields, or livestock paddocks.
+  function planZone(parcelId,kind){
+    const parcel=state.plots.find(plot=>plot.id===parcelId);
+    if(!parcel||plotPurpose(parcel)!=='parcel')return '先点自己买下的那块地。';
+    const zoneSize=kind==='house'?4:3;
+    const purpose=kind==='house'?'homestead':kind==='paddock'?'paddock':'field';
+    if(kind==='house'&&state.homesteadOwned&&state.homeSiteId==='custom')
+      return '你已经规划过建房区了。';
+    const half=plotWidth(parcel)/2,zoneHalf=zoneSize/2;
+    let spot=null;
+    for(let z=parcel.z-half+zoneHalf;z<=parcel.z+half-zoneHalf+.01&&!spot;z+=1)
+      for(let x=parcel.x-half+zoneHalf;x<=parcel.x+half-zoneHalf+.01;x+=1){
+        const candidate={x,z,size:zoneSize};
+        if(!state.plots.some(plot=>plot!==parcel&&plotsOverlap(candidate,plot))){spot=candidate;break;}
+      }
+    if(!spot)return '这块地里已经规划满了，买一块更大的地吧。';
+    const id=city?.nextPlotId??state.nextPlotId;
+    if(!counter(id+1))return '暂时不能登记规划。';
+    const zone={id,x:spot.x,z:spot.z,...emptyField,size:zoneSize,purpose,price:1,resale:0,parentId:parcel.id};
+    const base={...state,nextPlotId:id+1,plots:[...state.plots,zone]};
+    if(kind==='house')
+      return commit({...base,homesteadOwned:true,homeSiteId:'custom',homeSitePrice:parcel.price??300,
+        customHomeSite:{x:spot.x,z:spot.z,price:parcel.price??300}},
+        '已规划建房区。去「安家」选房型，就在这块地上建房。');
+    return commit(base,kind==='paddock'
+      ?'已规划养殖区，篱笆围好了，可以领养牲畜。'
+      :'已规划种植区，可以播种了。');
   }
 
   function updatePlot(plot,changes,updates,message) {
@@ -538,19 +732,21 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
 
   function fieldWorkPlan(plotIds,cropId,now) {
     const byId=new Map(state.plots.map(plot=>[plot.id,plot]));
-    const empty=[],dry=[],ready=[];
+    const empty=[],dry=[],growing=[],ready=[];
     for(const id of new Set(Array.isArray(plotIds)?plotIds:[])){
       const plot=byId.get(id);
       if(!plot||plotPurpose(plot)!=='field')continue;
       const stage=cropStage(plot,now);
       if(stage==='empty')empty.push(plot);
       else if(stage==='dry')dry.push(plot);
+      else if(stage==='growing')growing.push(plot);
       else if(stage==='ready')ready.push(plot);
     }
     const crop=knownCrop(cropId)?crops[cropId]:null;
     const seedAvailable=crop?(city?state.seeds[cropId]:Math.floor(state.coins/crop.price)):0;
     return {
-      emptyCount:empty.length,dryCount:dry.length,
+      total:empty.length+dry.length+growing.length+ready.length,
+      emptyCount:empty.length,dryCount:dry.length,growingCount:growing.length,readyCount:ready.length,
       sow:empty.slice(0,Math.min(seedAvailable,Math.floor(state.energy/cropWork.sowEnergy))),
       water:dry.slice(0,Math.floor(state.energy/cropWork.waterEnergy)),
       harvest:ready,
@@ -570,10 +766,13 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
       harvest.saleValue+=quantity*crops[plot.crop].value;
     }
     return {
+      fields:{total:plan.total,empty:plan.emptyCount,dry:plan.dryCount,
+        growing:plan.growingCount,ready:plan.readyCount},
       sow:{count:seedCount,eligible:plan.emptyCount,energy:seedCount*cropWork.sowEnergy,
-        seedCount,seedCost,saleValue,netValue:saleValue-seedCost},
-      water:{count:plan.water.length,eligible:plan.dryCount,energy:plan.water.length*cropWork.waterEnergy},
-      harvest,
+        seedCount,seedCost,saleValue,netValue:saleValue-seedCost,plotIds:plan.sow.map(plot=>plot.id)},
+      water:{count:plan.water.length,eligible:plan.dryCount,energy:plan.water.length*cropWork.waterEnergy,
+        plotIds:plan.water.map(plot=>plot.id)},
+      harvest:{...harvest,energy:0,plotIds:plan.harvest.map(plot=>plot.id)},
     };
   }
 
@@ -582,7 +781,7 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     const count=plots.length;
     const cost=city?{seeds:{...state.seeds,[cropId]:state.seeds[cropId]-count}}
       :{coins:state.coins-crops[cropId].price*count};
-    return updateFields(plots,()=>({crop:cropId,plantedAt:now}),
+    return updateFields(plots,()=>({crop:cropId,plantedAt:now,wateredAt:null,fertilized:false}),
       {...cost,energy:state.energy-count*cropWork.sowEnergy},message);
   }
 
@@ -605,7 +804,9 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     if(!plan.emptyCount)return '附近没有空田可以播种。';
     if(state.energy<cropWork.sowEnergy)return '有点累了，先吃点东西。';
     if(!plan.sow.length)return city?'先在集市买'+crop.name+'种子。':'种子需要 '+crop.price+' 安币。';
-    return sowFields(plan.sow,cropId,now,'已在 '+plan.sow.length+' 块田播种'+crop.name+'，浇水后就会生长。');
+    const remaining=plan.emptyCount-plan.sow.length;
+    return sowFields(plan.sow,cropId,now,'已在 '+plan.sow.length+' 块田播种'+crop.name+'，浇水后就会生长。'
+      +(remaining?'还有 '+remaining+' 块空田，等种子或体力补上再种。':''));
   }
 
   function irrigateFields(plots,now,message) {
@@ -629,7 +830,9 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     const plan=fieldWorkPlan(plotIds,undefined,now);
     if(!plan.dryCount)return '附近没有待浇水的作物。';
     if(!plan.water.length)return '有点累了，先吃点东西。';
-    return irrigateFields(plan.water,now,'已给 '+plan.water.length+' 块田浇水。');
+    const remaining=plan.dryCount-plan.water.length;
+    return irrigateFields(plan.water,now,'已给 '+plan.water.length+' 块田浇水。'
+      +(remaining?'还有 '+remaining+' 块待浇，休息后再来。':''));
   }
 
   function fertilizePlot(plotId,now=clock()) {
@@ -730,6 +933,83 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     return commit({...state,coins:state.coins+value,fish,fishSales},'卖出 '+count+' 条鱼，收到 '+value+' 安币。');
   }
 
+  // --- 加工坊 / 集市订单 / 小吃: more ways to earn and spend -------------
+  function processQuote(){
+    const batches=[];
+    for(const [id,item] of Object.entries(processedGoods)){
+      const stock=item.fromKind==='crop'?state.crops[item.from]:state.goods[item.from];
+      const count=Math.floor((stock??0)/item.uses);
+      if(count>0)batches.push({id,count,value:count*item.value});
+    }
+    return batches;
+  }
+  function processGoods(){
+    const batches=processQuote();
+    if(!batches.length)return '背篓里还没有够加工的原料。稻米、茶叶、咖啡豆、甘蔗、香蕉、蜂蜜、羊毛都能加工。';
+    const cropsNext={...state.crops},goodsNext={...state.goods},processed={...state.processed};
+    const made=[];
+    for(const batch of batches){
+      const item=processedGoods[batch.id];
+      if(item.fromKind==='crop')cropsNext[item.from]-=batch.count*item.uses;
+      else goodsNext[item.from]-=batch.count*item.uses;
+      processed[batch.id]+=batch.count;
+      made.push(item.name+' × '+batch.count);
+    }
+    return commit({...state,crops:cropsNext,goods:goodsNext,processed},
+      '加工坊做好了'+made.join('、')+'，卖出价比原料更高。');
+  }
+  function sellProcessed(){
+    const entries=Object.entries(state.processed).filter(([,count])=>count>0);
+    if(!entries.length)return '还没有加工好的特产。';
+    const value=entries.reduce((sum,[id,count])=>sum+count*processedGoods[id].value,0);
+    if(!counter(state.coins+value))return '暂时无法结算特产。';
+    return commit({...state,coins:state.coins+value,processed:inventory(processedIds)},
+      '卖出加工特产，收到 '+value+' 安币。');
+  }
+  const orderCatalog=[
+    {kind:'crop',id:'banana',quantity:3},{kind:'crop',id:'tea',quantity:4},
+    {kind:'goods',id:'bee',quantity:2},{kind:'crop',id:'pineapple',quantity:3},
+    {kind:'goods',id:'sheep',quantity:3},{kind:'crop',id:'chili',quantity:4},
+    {kind:'processed',id:'teaCake',quantity:1},{kind:'crop',id:'sugarcane',quantity:3},
+  ];
+  function marketOrder(now=clock()){
+    const day=Math.floor(now/gameDayMilliseconds);
+    const demand=orderCatalog[((day%orderCatalog.length)+orderCatalog.length)%orderCatalog.length];
+    const base=demand.kind==='crop'?crops[demand.id].value
+      :demand.kind==='goods'?livestockTypes[demand.id].value:processedGoods[demand.id].value;
+    const name=demand.kind==='crop'?crops[demand.id].product
+      :demand.kind==='goods'?livestockTypes[demand.id].product:processedGoods[demand.id].name;
+    const stock=demand.kind==='crop'?state.crops[demand.id]
+      :demand.kind==='goods'?state.goods[demand.id]:state.processed[demand.id];
+    return {...demand,day,name,stock:stock??0,
+      reward:Math.round(base*demand.quantity*1.6),done:state.orderDoneDay===day};
+  }
+  function fulfillOrder(now=clock()){
+    const order=marketOrder(now);
+    if(order.done)return '今天的集市订单已经交付了，明天再来看看。';
+    if(order.stock<order.quantity)
+      return '订单需要'+order.name+' × '+order.quantity+'，你现在有 '+order.stock+'。';
+    if(!counter(state.coins+order.reward))return '暂时无法结算订单。';
+    const patch={coins:state.coins+order.reward,orderDoneDay:order.day};
+    if(order.kind==='crop')patch.crops={...state.crops,[order.id]:state.crops[order.id]-order.quantity};
+    else if(order.kind==='goods')patch.goods={...state.goods,[order.id]:state.goods[order.id]-order.quantity};
+    else patch.processed={...state.processed,[order.id]:state.processed[order.id]-order.quantity};
+    return commit({...state,...patch},
+      '交付集市订单：'+order.name+' × '+order.quantity+'，收到 '+order.reward+' 安币（溢价收购）。');
+  }
+  function buySnack(id){
+    if(state.energy>=100)return '体力已经满了，先去逛逛再来吃。';
+    const missing=100-state.energy;
+    const choices=Object.entries(marketSnacks)
+      .filter(([snackId,snack])=>(!id||snackId===id)&&state.coins>=snack.price)
+      .sort((a,b)=>Math.abs(a[1].energy-missing)-Math.abs(b[1].energy-missing));
+    if(!choices.length)return '安币不够买小吃，先卖点收成吧。';
+    const [,snack]=choices[0];
+    const energy=Math.min(100,state.energy+snack.energy);
+    return commit({...state,coins:state.coins-snack.price,energy},
+      '买了一份'+snack.name+'（'+snack.price+' 安币），恢复 '+(energy-state.energy)+' 点体力。');
+  }
+
   function eat() {
     if(state.energy===100)return '体力已经满了。';
     const missingEnergy=100-state.energy;
@@ -750,7 +1030,7 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
   }
 
   function homeSiteQuote(siteId=state.homeSiteId) {
-    const site=homeSiteById(siteId);
+    const site=resolveSite(siteId);
     if(!site)return {price:0,resale:0,owned:false,available:false,reason:'请选择一块可用的宅地。'};
     const owned=state.homesteadOwned&&state.homeSiteId===site.id;
     const price=owned?state.homeSitePrice:site.price;
@@ -770,7 +1050,7 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     if(quote.owned)return '这里已经是你的宅地。';
     if(!quote.available)return quote.reason;
     if(state.coins<quote.price)return '购买这块宅地需要 '+quote.price+' 安币。';
-    const site=homeSiteById(siteId??state.homeSiteId);
+    const site=resolveSite(siteId??state.homeSiteId);
     return commit({...state,coins:state.coins-quote.price,homesteadOwned:true,homeSiteId:site.id,
       homeSitePrice:quote.price},'已付 '+quote.price+' 安币买下'+site.name+'。现在可以建房了。');
   }
@@ -789,7 +1069,7 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     const price=prices[id];
     const record=state.homeRecords[id];
     const site=homeSiteQuote(siteId);
-    const address=homeSiteById(siteId);
+    const address=resolveSite(siteId);
     const sizeBlocked=address&&!houseFitsSite(homeChoicesById.get(id),address)?'这块宅地放不下这个房型。':'';
     const landPrice=site.owned?0:site.price;
     const condition=homeCondition(record,now);
@@ -826,7 +1106,7 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     if(upgradeBlocked)return upgradeBlocked;
     if(!city&&state.ownedHomes.includes(id))return commit({...state,homeId:id},'已换到选中的住宅。');
     if(state.coins<total)return '建造这间住宅共需 '+total+' 安币。';
-    const site=homeSiteById(siteId);
+    const site=resolveSite(siteId);
     return commit({...state,coins:state.coins-total,homesteadOwned:true,homeSiteId:site.id,
       homeSitePrice:state.homesteadOwned?state.homeSitePrice:site.price,
       construction:{id,startedAt:now,readyAt:now+seconds*1000}},
@@ -966,12 +1246,45 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
       '领到 '+amount+' 安币开荒补助，可以继续种田了。');
   }
 
+  function operatingSummary(now=clock()) {
+    const fieldIds=state.plots.filter(plot=>plotPurpose(plot)==='field').map(plot=>plot.id);
+    const fields=fieldWorkQuote(fieldIds,undefined,now).fields;
+    const cropQuantity=Object.values(state.crops).reduce((total,count)=>total+count,0);
+    const cropValue=cropIds.reduce((total,id)=>total+state.crops[id]*crops[id].value,0);
+    const goodsQuantity=stockedSpecies.reduce((total,id)=>total+state.goods[id],0);
+    const goodsValue=stockedSpecies.reduce((total,id)=>total+state.goods[id]*livestockTypes[id].value,0);
+    const seedQuantity=Object.values(state.seeds).reduce((total,count)=>total+count,0);
+    const feedQuantity=Object.values(state.feed).reduce((total,count)=>total+count,0);
+    const fish=fishQuote(undefined,now);
+    const processedValue=Object.entries(state.processed).reduce((sum,[id,count])=>sum+count*processedGoods[id].value,0);
+    const sellableValue=cropValue+goodsValue+processedValue+(fish?.value??0);
+    const nextStep=fields.ready?'harvest'
+      :sellableValue?'sell'
+      :fields.dry?'water'
+      :fields.empty&&seedQuantity?'sow'
+      :fields.empty?'buy-seeds'
+      :fields.growing?'wait'
+      :state.plots.some(plot=>plotPurpose(plot)==='paddock')?'raise'
+      :'buy-land';
+    return {
+      coins:state.coins,energy:state.energy,
+      plots:{total:state.plots.length,fields:fieldIds.length,
+        paddocks:state.plots.length-fieldIds.length,
+        empty:fields.empty,dry:fields.dry,growing:fields.growing,ready:fields.ready},
+      inventory:{cropQuantity,cropValue,goodsQuantity,goodsValue,
+        fishQuantity:fish?.count??0,fishValue:fish?.value??0,sellableValue},
+      supplies:{seedQuantity,feedQuantity},
+      animals:state.animals.length,nextStep,
+    };
+  }
+
   function snapshot() {
     return {
       ...state, animals:state.animals.map(animal=>({...animal})), plots:state.plots.map(plot=>({...plot})),
       crops:{...state.crops}, fish:{...state.fish}, discoveredFish:[...state.discoveredFish],
       fishSales:state.fishSales&&{...state.fishSales},
-      seeds:{...state.seeds},feed:{...state.feed},goods:{...state.goods},
+      seeds:{...state.seeds},feed:{...state.feed},goods:{...state.goods},processed:{...state.processed},
+      order:marketOrder(),workerUntil:state.workerUntil,job:state.job,jobs:jobListings(),treasury:treasuryStatus(),
       ownedHomes:[...state.ownedHomes],
       homeRecords:Object.fromEntries(Object.entries(state.homeRecords).map(([id,record])=>[id,{...record}])),
       usedHomes:Object.fromEntries(Object.entries(state.usedHomes).map(([id,record])=>[id,{...record}])),
@@ -983,8 +1296,10 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
 
   return {
     buy,sell,care,paddockSlotsAvailable,landQuote,buyPlot,sellPlot,fenceQuote,buildFence,plant,waterPlot,fertilizePlot,harvest,sellCrops,
-    fieldWorkQuote,plantPlots,waterPlots,harvestPlots,
+    fieldWorkQuote,plantPlots,waterPlots,harvestPlots,operatingSummary,
     catchFish,fishQuote,sellFish,eat,buySeed,buyFeed,sellGoods,
+    processQuote,processGoods,sellProcessed,marketOrder,fulfillOrder,buySnack,
+    jobListings,applyJob,hireWorker,restHome,takeNotice,resolveSite,planZone,treasuryStatus,
     buyHome,buyUsedHome,sellHome,repairHome,houseQuote,homeSiteQuote,buyHomestead,sellHomestead,marketHelp,snapshot,settle,
     listEstate,listingQuote,buyEstate,switchResident,renamePlayer,
     get playerName(){return state.playerName;},
@@ -999,6 +1314,11 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     get seeds(){return state.seeds;},
     get feed(){return state.feed;},
     get goods(){return state.goods;},
+    get processed(){return state.processed;},
+    get workerUntil(){return state.workerUntil;},
+    get job(){return state.job;},
+    get customHomeSite(){return state.customHomeSite;},
+    get treasury(){return state.treasury;},
     get otherPlots(){return otherPlots();},
     get otherAnimals(){return otherAnimals();},
     get animalSlotsAvailable(){return animalSlotsAvailable();},

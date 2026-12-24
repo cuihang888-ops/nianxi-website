@@ -142,3 +142,91 @@ test('free porridge covers a small energy deficit without consuming valuable cro
   assert.equal(market.crops.rice,2);
   assert.equal(market.coins,0);
 });
+
+function setupCity() {
+  let now=gameDayMilliseconds*8;
+  const saved=new Map();
+  const storage={getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value)};
+  const reopen=()=>createLivestock(storage,{survival:true,cityMarket:true,clock:()=>now});
+  return {reopen,get now(){return now;},advance(ms){now+=ms;}};
+}
+
+test('batch field work quotes partial work, persists once, sells, and funds the next planting',()=>{
+  const time=setupCity();
+  let market=time.reopen();
+  const points=[{x:-2,z:10,size:3,purpose:'field'},{x:2,z:10,size:4,purpose:'field'},
+    {x:7,z:10,size:3,purpose:'field'},{x:12,z:10,size:3,purpose:'paddock'}];
+  const landCost=points.reduce((total,point)=>total+market.landQuote(point).price,0);
+  for(const point of points)market.buyPlot(point);
+  assert.equal(market.coins,10000-landCost);
+  const ids=market.plots.map(plot=>plot.id);
+  const fieldIds=ids.slice(0,3);
+
+  market.buySeed('rice',2);
+  const beforeSow=market.coins;
+  let quote=market.fieldWorkQuote([...fieldIds,fieldIds[0],ids[3],999],'rice',time.now);
+  assert.deepEqual(quote.fields,{total:3,empty:3,dry:0,growing:0,ready:0});
+  assert.equal(quote.sow.count,2);
+  assert.equal(quote.sow.eligible,3);
+  assert.equal(quote.sow.seedCost,2*crops.rice.price);
+  assert.equal(quote.sow.saleValue,market.plots.slice(0,2)
+    .reduce((total,plot)=>total+market.fieldWorkQuote([plot.id],'rice',time.now).sow.saleValue,0));
+  assert.equal(quote.sow.netValue,quote.sow.saleValue-quote.sow.seedCost);
+  assert.match(market.plantPlots([...fieldIds,fieldIds[0],ids[3]],'rice',time.now),/还有 1 块空田/);
+  assert.equal(market.coins,beforeSow,'city planting consumes seeds, not coins twice');
+  assert.equal(market.seeds.rice,0);
+  assert.equal(market.energy,92);
+  assert.deepEqual(market.plots.map(plot=>plot.crop),['rice','rice',null,null]);
+
+  market=time.reopen();
+  assert.deepEqual(market.plots.map(plot=>plot.crop),['rice','rice',null,null]);
+  assert.equal(market.operatingSummary(time.now).nextStep,'water');
+  quote=market.fieldWorkQuote(fieldIds,'rice',time.now);
+  assert.deepEqual(quote.fields,{total:3,empty:1,dry:2,growing:0,ready:0});
+  assert.equal(quote.water.count,2);
+  assert.match(market.waterPlots(fieldIds,time.now),/已给 2 块田浇水/);
+  assert.equal(market.energy,88);
+  assert.match(market.waterPlots(fieldIds,time.now),/没有待浇水/);
+  assert.equal(market.energy,88,'repeating batch watering does not spend energy again');
+
+  time.advance(crops.rice.seconds*1000);
+  quote=market.fieldWorkQuote(fieldIds,'rice',time.now);
+  assert.equal(quote.harvest.count,2);
+  assert.ok(quote.harvest.quantity>0);
+  assert.equal(quote.harvest.saleValue,quote.harvest.quantity*crops.rice.value);
+  assert.equal(market.operatingSummary(time.now).nextStep,'harvest');
+  assert.match(market.harvestPlots([...fieldIds,fieldIds[0]],time.now),/已收割 2 块田/);
+  assert.equal(market.crops.rice,quote.harvest.quantity);
+  assert.match(market.harvestPlots(fieldIds,time.now),/没有成熟/);
+  assert.equal(market.crops.rice,quote.harvest.quantity,'repeating harvest cannot duplicate produce');
+
+  const beforeSale=market.coins;
+  assert.equal(market.operatingSummary(time.now).inventory.sellableValue,quote.harvest.saleValue);
+  assert.equal(market.operatingSummary(time.now).nextStep,'sell');
+  market.sellCrops();
+  assert.equal(market.coins,beforeSale+quote.harvest.saleValue);
+  market.sellCrops();
+  assert.equal(market.coins,beforeSale+quote.harvest.saleValue,'repeating a sale cannot pay twice');
+
+  market.buySeed('rice',3);
+  assert.equal(market.seeds.rice,3);
+  assert.equal(market.operatingSummary(time.now).nextStep,'sow');
+  assert.match(market.plantPlots(fieldIds,'rice',time.now),/已在 3 块田播种/);
+  assert.equal(time.reopen().plots.filter(plot=>plot.crop==='rice').length,3);
+});
+
+test('batch planting and watering stop at the energy limit without charging for skipped fields',()=>{
+  const plots=[1,2,3].map(id=>({id,x:id*4,z:0,crop:null,plantedAt:null,wateredAt:null}));
+  const time=setup({coins:1000,energy:10,nextPlotId:4,plots,fish:{}});
+  const market=time.reopen();
+  const quote=market.fieldWorkQuote([1,2,3,3],'rice',time.now);
+  assert.equal(quote.sow.count,2);
+  assert.equal(quote.sow.energy,8);
+  assert.match(market.plantPlots([1,2,3],'rice',time.now),/还有 1 块空田/);
+  assert.equal(market.coins,1000-2*crops.rice.price);
+  assert.equal(market.energy,2);
+  assert.match(market.waterPlots([1,2,3],time.now),/还有 1 块待浇/);
+  assert.equal(market.energy,0);
+  assert.deepEqual(market.plots.map(plot=>Boolean(plot.wateredAt)),[true,false,false]);
+  assert.equal(time.reopen().energy,0);
+});
