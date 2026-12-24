@@ -173,3 +173,18 @@ test('treasury funds amenities and employs villagers, consuming the pool',()=>{
   game.settle(now);
   assert.equal(game.treasuryStatus().amenities.road,1);
 });
+
+test('education costs coins and time, then raises wage value and job access',()=>{
+  const storage=memoryStorage();
+  let now=0;
+  const game=createLivestock(storage,{survival:true,cityMarket:true,clock:()=>now});
+  const wageBefore=game.jobListings(now).find(job=>job.id==='estate-farm').wage;
+  assert.match(game.enroll(now),/已报名小学/);
+  assert.equal(game.treasury,100,'half the tuition enters the treasury');
+  now+=61_000;
+  game.settle(now);
+  assert.equal(game.educationStatus().name,'小学');
+  const wageAfter=game.jobListings(now).find(job=>job.id==='estate-farm').wage;
+  assert.ok(wageAfter>wageBefore,'graduate earns more per shift');
+  assert.match(game.applyJob('shop-help',now),/需要初中|不缺人手/);
+});

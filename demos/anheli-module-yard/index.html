@@ -127,6 +127,8 @@
       .commands button{padding:7px 8px;font-size:.84rem}
       .commands [data-action="fishing"],.commands [data-action="reel"]{order:-1}
     }
+      .canvas-wrap::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+      background:radial-gradient(ellipse at center,transparent 62%,rgba(38,54,44,.20) 100%)}
   </style>
 </head>
 <body>
@@ -230,6 +232,7 @@
           <button class="quiet" data-action="buy-snack" hidden>买集市小吃</button>
           <button class="quiet" data-action="hire-worker" hidden>聘帮工打理</button>
           <button class="quiet" data-action="apply-job" hidden>去大户应聘</button>
+          <button class="quiet" data-action="enroll" hidden>去读书</button>
         </div>
       </details>
       <section class="farm" aria-label="田地和种子" id="field-options" hidden>

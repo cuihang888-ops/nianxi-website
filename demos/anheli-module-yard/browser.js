@@ -10,7 +10,7 @@ if(canvas.getContext('webgl2',contextOptions)){
     createCanvas:()=>document.createElement('canvas'),
     createOption:(text,value)=>new Option(text,value),
     requestName:({value})=>window.prompt('给角色取个名字（1–12 个字）',value),
-    pixelRatio:()=>Math.min(devicePixelRatio||1,1.4),
+    pixelRatio:()=>Math.min(devicePixelRatio||1,innerWidth<700?1.75:2),
     survival:new URLSearchParams(location.search).get('survival')==='1',
   });
   canvas.addEventListener('pointerdown',app.pointerDown);

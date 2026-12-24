@@ -11,7 +11,7 @@ const actionLabels={
   reel:'收竿', 'buy-plot':'买地', zoom:'近看', eat:'吃饭', 'market-help':'领开荒补助',
   sow:'播种', irrigate:'浇水', fertilize:'施肥', harvest:'收获', 'buy-seed':'购买种子',
   'buy-seed-pack':'买3份',
-  'sell-crops':'卖出收成', 'talk':'搭话', 'homestead-land':'圈地买地', 'plan-house':'规划建房', 'plan-field':'规划种植', 'plan-paddock':'规划养殖', 'rest-home':'回家休息', 'hire-worker':'聘帮工', 'apply-job':'去应聘', 'sell-plot':'退回空田', 'sell-goods':'卖出畜产',
+  'sell-crops':'卖出收成', 'talk':'搭话', 'homestead-land':'圈地买地', 'plan-house':'规划建房', 'plan-field':'规划种植', 'plan-paddock':'规划养殖', 'rest-home':'回家休息', 'hire-worker':'聘帮工', 'apply-job':'去应聘', 'enroll':'去读书', 'sell-plot':'退回空田', 'sell-goods':'卖出畜产',
   'sell-fish':'卖出鱼获', 'process-goods':'加工坊加工', 'sell-processed':'卖出特产', 'fulfill-order':'交付订单', 'buy-snack':'买小吃', 'house-upgrade':'开工建造', 'house-sell':'挂牌出售宅院',
   'house-repair':'修缮住宅', 'buy-used-house':'买入宅院',
   'house-cancel-sale':'取消挂牌', 'switch-player':'切换试玩角色',

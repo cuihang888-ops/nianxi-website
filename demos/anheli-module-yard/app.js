@@ -387,13 +387,16 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
       ?'加工坊：'+(processedEntries.length?processedEntries.map(([id,count])=>processedGoods[id].name+' × '+count).join(' · '):'原料够了就能加工成特产')
         +'；今日订单：'+order.name+' × '+order.quantity+' → '+order.reward+' 安币'+(order.done?'（已交付）':'（你有 '+order.stock+'）')
       :'';
-    for(const id of ['process-goods','sell-processed','fulfill-order','buy-snack','hire-worker','apply-job'])
+    for(const id of ['process-goods','sell-processed','fulfill-order','buy-snack','hire-worker','apply-job','enroll'])
       action(id).hidden=!trading();
     action('sell-processed').disabled=!processedEntries.length;
     action('fulfill-order').disabled=order.done||order.stock<order.quantity;
     const jobs=livestock.jobListings();
+    const education=livestock.educationStatus();
+    action('enroll').textContent=education.studying?'在读'+education.next?.name
+      :education.next?'读'+education.next.name+'（学费'+education.next.cost+'）':'大学毕业';
     const treasury=livestock.treasuryStatus();
-    get('job-status').textContent='系统总账 '+treasury.treasury+' 安币 · 配套 建路'+treasury.amenities.road+' 美化'+treasury.amenities.beauty+' 安保'+treasury.amenities.security+' 医院'+treasury.amenities.hospital
+    get('job-status').textContent='学历 '+education.name+'（工钱×'+education.wageRate+'）· 系统总账 '+treasury.treasury+' 安币 · 配套 建路'+treasury.amenities.road+' 美化'+treasury.amenities.beauty+' 安保'+treasury.amenities.security+' 医院'+treasury.amenities.hospital
       +(treasury.project?' · 工程进行中':' · 下一个工程 '+treasury.next.name+' 需 '+treasury.next.price)+'。'
       +(trading()
       ?(livestock.job?'正在打工，工钱到时自动结算。'
@@ -702,6 +705,7 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
   action('fulfill-order').addEventListener('click',()=>changeFarm(()=>marketTrade(()=>livestock.fulfillOrder())));
   action('buy-snack').addEventListener('click',()=>changeFarm(()=>marketTrade(()=>livestock.buySnack())));
   action('hire-worker').addEventListener('click',()=>changeFarm(()=>marketTrade(()=>livestock.hireWorker())));
+  action('enroll').addEventListener('click',()=>changeFarm(()=>marketTrade(()=>livestock.enroll())));
   action('apply-job').addEventListener('click',()=>changeFarm(()=>marketTrade(()=>{
     const listing=livestock.jobListings().find(job=>job.demand>0);
     return listing?livestock.applyJob(listing.id):'各家大户现在都不缺人手，过些时候再来问问。';

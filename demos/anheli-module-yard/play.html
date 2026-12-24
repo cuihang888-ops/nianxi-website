@@ -127,6 +127,8 @@
       .commands button{padding:7px 8px;font-size:.84rem}
       .commands [data-action="fishing"],.commands [data-action="reel"]{order:-1}
     }
+      .canvas-wrap::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+      background:radial-gradient(ellipse at center,transparent 62%,rgba(38,54,44,.20) 100%)}
   </style>
 </head>
 <body>
@@ -230,6 +232,7 @@
           <button class="quiet" data-action="buy-snack" hidden>买集市小吃</button>
           <button class="quiet" data-action="hire-worker" hidden>聘帮工打理</button>
           <button class="quiet" data-action="apply-job" hidden>去大户应聘</button>
+          <button class="quiet" data-action="enroll" hidden>去读书</button>
         </div>
       </details>
       <section class="farm" aria-label="田地和种子" id="field-options" hidden>
@@ -41581,6 +41584,8 @@ void main() {
         treasury: 0,
         amenities: { road: 0, beauty: 0, security: 0, hospital: 0 },
         project: null,
+        education: 0,
+        studying: null,
         fishSales: null,
         homeId: openYard ? "lumber_cabin" : null,
         ownedHomes: defaultHomes,
@@ -41659,6 +41664,8 @@ void main() {
           treasury: counter(saved.treasury) ? saved.treasury : 0,
           amenities: Object.fromEntries(["road", "beauty", "security", "hospital"].map((id) => [id, counter(saved.amenities?.[id]) ? saved.amenities[id] : 0])),
           project: saved.project && typeof saved.project.id === "string" && counter(saved.project.endsAt) ? saved.project : null,
+          education: counter(saved.education) ? Math.min(4, saved.education) : 0,
+          studying: saved.studying && counter(saved.studying.level) && counter(saved.studying.endsAt) ? saved.studying : null,
           fishSales: counter(saved.fishSales?.day) && counter(saved.fishSales?.fullPriceSold) ? { day: saved.fishSales.day, fullPriceSold: Math.min(fishMarket.fullPriceCount, saved.fishSales.fullPriceSold) } : null,
           homeId: ownedHomes.has(saved.homeId) ? saved.homeId : initial.homeId,
           ownedHomes: [...ownedHomes],
@@ -41819,18 +41826,55 @@ void main() {
         next: { id: next.id, name: next.name, price: next.price }
       };
     }
+    const educationLevels = [
+      { level: 0, name: "\u672A\u5165\u5B66", wageRate: 1 },
+      { level: 1, name: "\u5C0F\u5B66", cost: 200, seconds: 60, wageRate: 1.2 },
+      { level: 2, name: "\u521D\u4E2D", cost: 500, seconds: 90, wageRate: 1.5 },
+      { level: 3, name: "\u9AD8\u4E2D", cost: 1e3, seconds: 120, wageRate: 1.9 },
+      { level: 4, name: "\u5927\u5B66", cost: 2500, seconds: 180, wageRate: 2.5 }
+    ];
+    function educationStatus() {
+      const current = educationLevels[state.education];
+      const next = educationLevels[state.education + 1] ?? null;
+      return {
+        level: state.education,
+        name: current.name,
+        wageRate: current.wageRate,
+        studying: state.studying,
+        next: next && { name: next.name, cost: next.cost, seconds: next.seconds, wageRate: next.wageRate }
+      };
+    }
+    function enroll(now = clock()) {
+      if (state.studying) return "\u6B63\u5728\u8BFB" + educationLevels[state.studying.level].name + "\uFF0C\u5148\u8BFB\u5B8C\u8FD9\u4E00\u7EA7\u3002";
+      const next = educationLevels[state.education + 1];
+      if (!next) return "\u5DF2\u7ECF\u5927\u5B66\u6BD5\u4E1A\u4E86\uFF0C\u662F\u575D\u5B50\u91CC\u6700\u6709\u5B66\u95EE\u7684\u4EBA\u3002";
+      if (state.coins < next.cost) return "\u8BFB" + next.name + "\u9700\u8981\u5B66\u8D39 " + next.cost + " \u5B89\u5E01\uFF0C\u5148\u6512\u4E00\u6512\u3002";
+      if (state.energy < 20) return "\u4F53\u529B\u592A\u4F4E\uFF0C\u5148\u56DE\u5BB6\u4F11\u606F\u518D\u6765\u62A5\u540D\u3002";
+      return commit(
+        {
+          ...state,
+          coins: state.coins - next.cost,
+          energy: state.energy - 20,
+          treasury: state.treasury + Math.floor(next.cost / 2),
+          studying: { level: next.level, startedAt: now, endsAt: now + next.seconds * 1e3 }
+        },
+        "\u5DF2\u62A5\u540D" + next.name + "\uFF0C\u5B66\u8D39 " + next.cost + " \u5B89\u5E01\uFF08\u4E00\u534A\u8FDB\u7CFB\u7EDF\u603B\u8D26\u529E\u6559\u80B2\uFF09\uFF0C\u7EA6 " + next.seconds + " \u79D2\u540E\u6BD5\u4E1A\u3002\u6BD5\u4E1A\u540E\u6253\u5DE5\u5DE5\u94B1\u6309 " + next.wageRate + " \u500D\u7B97\u3002"
+      );
+    }
     const jobCatalog = [
       { id: "estate-farm", household: "\u671B\u6797\u5927\u5B85", work: "\u6253\u7406\u7530\u5730", wage: 55, seconds: 60 },
       { id: "estate-herd", household: "\u4E30\u8C37\u5E84", work: "\u7167\u6599\u7272\u755C", wage: 50, seconds: 60 },
       { id: "estate-garden", household: "\u6E05\u548C\u5E9C", work: "\u770B\u62A4\u82B1\u56ED", wage: 45, seconds: 50 },
-      { id: "shop-help", household: "\u8857\u8FB9\u94FA\u5B85", work: "\u94FA\u9762\u5E2E\u5DE5", wage: 48, seconds: 50 },
-      { id: "tea-help", household: "\u8336\u5C71\u6728\u697C", work: "\u91C7\u8336\u6652\u8336", wage: 52, seconds: 60 },
+      { id: "shop-help", household: "\u8857\u8FB9\u94FA\u5B85", work: "\u94FA\u9762\u5E2E\u5DE5", wage: 48, seconds: 50, requires: 2 },
+      { id: "tea-help", household: "\u8336\u5C71\u6728\u697C", work: "\u91C7\u8336\u6652\u8336", wage: 52, seconds: 60, requires: 1 },
       { id: "river-help", household: "\u6C5F\u8FB9\u6E14\u5BB6", work: "\u6652\u7F51\u7406\u9C7C", wage: 46, seconds: 50 }
     ];
     function jobListings(now = clock()) {
       const day = Math.floor(now / gameDayMilliseconds);
+      const wageRate = educationLevels[state.education].wageRate;
       const listings = jobCatalog.map((job, index) => ({
         ...job,
+        wage: Math.round(job.wage * wageRate),
         demand: (day + index) % 3 === 0 ? 0 : 1 + (day + index) % 2,
         active: state.job?.id === job.id
       }));
@@ -41840,11 +41884,12 @@ void main() {
           id: "project-" + item.id,
           household: "\u7CFB\u7EDF\u603B\u8D26\xB7" + item.name + "\u5DE5\u7A0B",
           work: item.work,
-          wage: 60,
+          wage: Math.round(60 * wageRate),
           seconds: 60,
           demand: 2,
           active: state.job?.id === "project-" + item.id,
-          project: true
+          project: true,
+          requires: item.id === "hospital" ? 3 : item.id === "security" ? 2 : 0
         });
       }
       return listings;
@@ -41854,6 +41899,8 @@ void main() {
       const listing = jobListings(now).find((job) => job.id === id);
       if (!listing) return "\u5148\u9009\u4E00\u6237\u4EBA\u5BB6\u5E94\u8058\u3002";
       if (!listing.demand) return listing.household + "\u73B0\u5728\u4E0D\u7F3A\u4EBA\u624B\uFF0C\u8FC7\u4E9B\u65F6\u5019\u518D\u6765\u95EE\u95EE\u3002";
+      if (listing.requires && state.education < listing.requires)
+        return listing.household + "\u7684\u6D3B\u9700\u8981" + educationLevels[listing.requires].name + "\u5B66\u5386\uFF0C\u4F60\u73B0\u5728\u662F" + educationLevels[state.education].name + "\uFF0C\u5148\u53BB\u8BFB\u4E66\u5427\u3002";
       if (state.energy < 10) return "\u4F53\u529B\u592A\u4F4E\u4E86\uFF0C\u5148\u56DE\u5BB6\u4F11\u606F\u6216\u5403\u70B9\u4E1C\u897F\u518D\u6765\u5E94\u8058\u3002";
       if (listing.project && state.treasury < listing.wage)
         return "\u7CFB\u7EDF\u603B\u8D26\u91CC\u94B1\u4E0D\u591F\u53D1\u5DE5\u94B1\u4E86\u3002";
@@ -41940,6 +41987,15 @@ void main() {
       }
       const managed = autoManage(state, now);
       if (managed) commit(managed);
+      if (state.studying && now >= state.studying.endsAt) {
+        const level = state.studying.level;
+        commit({
+          ...state,
+          education: level,
+          studying: null,
+          notice: "\u606D\u559C" + educationLevels[level].name + "\u6BD5\u4E1A\uFF01\u6253\u5DE5\u5DE5\u94B1\u73B0\u5728\u6309 " + educationLevels[level].wageRate + " \u500D\u7B97\uFF0C\u80FD\u63A5\u7684\u6D3B\u4E5F\u66F4\u591A\u4E86\u3002"
+        });
+      }
       if (state.project && now >= state.project.endsAt) {
         const item = amenityCatalog.find((entry) => entry.id === state.project.id);
         commit({
@@ -42918,6 +42974,7 @@ void main() {
         job: state.job,
         jobs: jobListings(),
         treasury: treasuryStatus(),
+        education: educationStatus(),
         ownedHomes: [...state.ownedHomes],
         homeRecords: Object.fromEntries(Object.entries(state.homeRecords).map(([id, record]) => [id, { ...record }])),
         usedHomes: Object.fromEntries(Object.entries(state.usedHomes).map(([id, record]) => [id, { ...record }])),
@@ -42972,6 +43029,8 @@ void main() {
       resolveSite,
       planZone,
       treasuryStatus,
+      educationStatus,
+      enroll,
       buyHome,
       buyUsedHome,
       sellHome,
@@ -44398,7 +44457,7 @@ void main() {
     sunlight.position.set(-13, 22, 10);
     sunlight.target.position.set(0, 0, -2);
     sunlight.castShadow = true;
-    sunlight.shadow.mapSize.set(1536, 1536);
+    sunlight.shadow.mapSize.set(2048, 2048);
     sunlight.shadow.camera.left = -30;
     sunlight.shadow.camera.right = 30;
     sunlight.shadow.camera.bottom = -30;
@@ -44407,7 +44466,7 @@ void main() {
     sunlight.shadow.camera.far = 95;
     sunlight.shadow.normalBias = 0.039;
     sunlight.shadow.bias = -14e-5;
-    sunlight.shadow.radius = 2.5;
+    sunlight.shadow.radius = 4;
     scene.add(sunlight, sunlight.target);
     return { ambient, sunlight };
   }
@@ -44506,14 +44565,44 @@ void main() {
     let renderStats = { calls: 0, triangles: 0 };
     renderer.outputColorSpace = colorSpace;
     renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.16;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = PCFShadowMap;
+    renderer.shadowMap.type = PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     const scene = new Scene();
     scene.background = new Color("#cbd9ad");
-    scene.fog = new Fog("#cbd9ad", 48, 155);
+    scene.fog = new Fog("#cbd9ad", 58, 190);
     const lights = lighting(scene);
+    const skyUniforms = {
+      topColor: { value: new Color("#8fc3e8") },
+      horizonColor: { value: new Color("#eef3d8") },
+      sunDirection: { value: new Vector3(-0.45, 0.62, 0.34).normalize() },
+      sunColor: { value: new Color("#ffe9b8") },
+      sunStrength: { value: 1 }
+    };
+    const skyDome = new Mesh(
+      new SphereGeometry(420, 24, 14),
+      new ShaderMaterial({
+        uniforms: skyUniforms,
+        side: BackSide,
+        depthWrite: false,
+        fog: false,
+        vertexShader: "varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
+        fragmentShader: `varying vec3 vDir;
+        uniform vec3 topColor; uniform vec3 horizonColor;
+        uniform vec3 sunDirection; uniform vec3 sunColor; uniform float sunStrength;
+        void main(){
+          float h=clamp(vDir.y,0.0,1.0);
+          vec3 color=mix(horizonColor,topColor,pow(h,0.55));
+          float sunAmount=max(dot(normalize(vDir),normalize(sunDirection)),0.0);
+          color+=sunColor*(pow(sunAmount,220.0)*1.4+pow(sunAmount,10.0)*0.28)*sunStrength;
+          gl_FragColor=vec4(color,1.0);
+        }`
+      })
+    );
+    skyDome.renderOrder = -10;
+    skyDome.frustumCulled = false;
+    scene.add(skyDome);
     const renderFishing = createFishingVisual(scene);
     const destinationRing = new Mesh(
       new RingGeometry(0.77, 1, 32).rotateX(-Math.PI / 2),
@@ -44563,6 +44652,13 @@ void main() {
       const blend = MathUtils.smoothstep(day.hour, before.hour, after.hour);
       scene.background.copy(before.sky).lerp(after.sky, blend);
       scene.fog.color.copy(scene.background);
+      skyUniforms.horizonColor.value.copy(scene.background);
+      skyUniforms.topColor.value.copy(scene.background).lerp(
+        new Color("#5f9fd6"),
+        MathUtils.smoothstep(lights.sunlight.intensity, 0.7, 2.4) * 0.75
+      );
+      skyUniforms.sunColor.value.copy(before.sun).lerp(after.sun, blend);
+      skyUniforms.sunStrength.value = MathUtils.smoothstep(lights.sunlight.intensity, 0.55, 2.2);
       lights.ambient.color.copy(before.ambient).lerp(after.ambient, blend);
       lights.sunlight.color.copy(before.sun).lerp(after.sun, blend);
       lights.ambient.intensity = MathUtils.lerp(before.fill, after.fill, blend);
@@ -44991,6 +45087,7 @@ void main() {
       updateSky(day);
       woodland.animateLake(time, MathUtils.smoothstep(lights.sunlight.intensity, 0.55, 2.57));
       bigMap.update(player, time, lanternLevel);
+      skyDome.position.set(player.x, 0, player.z);
       if (woodland.setMeadowPlots(plots)) renderer.shadowMap.needsUpdate = true;
       if (paddocks && fields.updatePaddocks(paddocks)) renderer.shadowMap.needsUpdate = true;
       fields.update(plots, now);
@@ -45704,13 +45801,15 @@ void main() {
       const order = livestock2.marketOrder();
       const processedEntries = Object.entries(livestock2.processed).filter(([, count]) => count > 0);
       get("trade-status").textContent = trading() ? "\u52A0\u5DE5\u574A\uFF1A" + (processedEntries.length ? processedEntries.map(([id, count]) => processedGoods[id].name + " \xD7 " + count).join(" \xB7 ") : "\u539F\u6599\u591F\u4E86\u5C31\u80FD\u52A0\u5DE5\u6210\u7279\u4EA7") + "\uFF1B\u4ECA\u65E5\u8BA2\u5355\uFF1A" + order.name + " \xD7 " + order.quantity + " \u2192 " + order.reward + " \u5B89\u5E01" + (order.done ? "\uFF08\u5DF2\u4EA4\u4ED8\uFF09" : "\uFF08\u4F60\u6709 " + order.stock + "\uFF09") : "";
-      for (const id of ["process-goods", "sell-processed", "fulfill-order", "buy-snack", "hire-worker", "apply-job"])
+      for (const id of ["process-goods", "sell-processed", "fulfill-order", "buy-snack", "hire-worker", "apply-job", "enroll"])
         action(id).hidden = !trading();
       action("sell-processed").disabled = !processedEntries.length;
       action("fulfill-order").disabled = order.done || order.stock < order.quantity;
       const jobs = livestock2.jobListings();
+      const education = livestock2.educationStatus();
+      action("enroll").textContent = education.studying ? "\u5728\u8BFB" + education.next?.name : education.next ? "\u8BFB" + education.next.name + "\uFF08\u5B66\u8D39" + education.next.cost + "\uFF09" : "\u5927\u5B66\u6BD5\u4E1A";
       const treasury = livestock2.treasuryStatus();
-      get("job-status").textContent = "\u7CFB\u7EDF\u603B\u8D26 " + treasury.treasury + " \u5B89\u5E01 \xB7 \u914D\u5957 \u5EFA\u8DEF" + treasury.amenities.road + " \u7F8E\u5316" + treasury.amenities.beauty + " \u5B89\u4FDD" + treasury.amenities.security + " \u533B\u9662" + treasury.amenities.hospital + (treasury.project ? " \xB7 \u5DE5\u7A0B\u8FDB\u884C\u4E2D" : " \xB7 \u4E0B\u4E00\u4E2A\u5DE5\u7A0B " + treasury.next.name + " \u9700 " + treasury.next.price) + "\u3002" + (trading() ? (livestock2.job ? "\u6B63\u5728\u6253\u5DE5\uFF0C\u5DE5\u94B1\u5230\u65F6\u81EA\u52A8\u7ED3\u7B97\u3002" : "\u5927\u6237\u62DB\u5DE5\uFF1A" + jobs.map((job) => job.household + job.work + (job.demand ? "\uFF08\u7F3A" + job.demand + "\u4EBA\uFF0C" + job.wage + "\u5B89\u5E01\uFF09" : "\uFF08\u4E0D\u7F3A\u4EBA\uFF09")).join("\uFF1B")) + (livestock2.workerUntil > Date.now() ? " \u5E2E\u5DE5\u6253\u7406\u4E2D\uFF0C\u79CD\u517B\u81EA\u52A8\u6536\u83B7\u3002" : " \u79CD\u517B\u81EA\u52A8\u6536\u83B7\u9700\u8981\u8058\u5E2E\u5DE5\u6253\u7406\u3002") : "");
+      get("job-status").textContent = "\u5B66\u5386 " + education.name + "\uFF08\u5DE5\u94B1\xD7" + education.wageRate + "\uFF09\xB7 \u7CFB\u7EDF\u603B\u8D26 " + treasury.treasury + " \u5B89\u5E01 \xB7 \u914D\u5957 \u5EFA\u8DEF" + treasury.amenities.road + " \u7F8E\u5316" + treasury.amenities.beauty + " \u5B89\u4FDD" + treasury.amenities.security + " \u533B\u9662" + treasury.amenities.hospital + (treasury.project ? " \xB7 \u5DE5\u7A0B\u8FDB\u884C\u4E2D" : " \xB7 \u4E0B\u4E00\u4E2A\u5DE5\u7A0B " + treasury.next.name + " \u9700 " + treasury.next.price) + "\u3002" + (trading() ? (livestock2.job ? "\u6B63\u5728\u6253\u5DE5\uFF0C\u5DE5\u94B1\u5230\u65F6\u81EA\u52A8\u7ED3\u7B97\u3002" : "\u5927\u6237\u62DB\u5DE5\uFF1A" + jobs.map((job) => job.household + job.work + (job.demand ? "\uFF08\u7F3A" + job.demand + "\u4EBA\uFF0C" + job.wage + "\u5B89\u5E01\uFF09" : "\uFF08\u4E0D\u7F3A\u4EBA\uFF09")).join("\uFF1B")) + (livestock2.workerUntil > Date.now() ? " \u5E2E\u5DE5\u6253\u7406\u4E2D\uFF0C\u79CD\u517B\u81EA\u52A8\u6536\u83B7\u3002" : " \u79CD\u517B\u81EA\u52A8\u6536\u83B7\u9700\u8981\u8058\u5E2E\u5DE5\u6253\u7406\u3002") : "");
       action("switch-player").hidden = !trading();
       action("switch-player").textContent = owner ? "\u5207\u6362\u672C\u673A\u8BD5\u4E70\u89D2\u8272" : "\u8FD4\u56DE\u4F60\u7684\u5C45\u6C11";
     }
@@ -46009,6 +46108,7 @@ void main() {
     action("fulfill-order").addEventListener("click", () => changeFarm(() => marketTrade(() => livestock2.fulfillOrder())));
     action("buy-snack").addEventListener("click", () => changeFarm(() => marketTrade(() => livestock2.buySnack())));
     action("hire-worker").addEventListener("click", () => changeFarm(() => marketTrade(() => livestock2.hireWorker())));
+    action("enroll").addEventListener("click", () => changeFarm(() => marketTrade(() => livestock2.enroll())));
     action("apply-job").addEventListener("click", () => changeFarm(() => marketTrade(() => {
       const listing = livestock2.jobListings().find((job) => job.demand > 0);
       return listing ? livestock2.applyJob(listing.id) : "\u5404\u5BB6\u5927\u6237\u73B0\u5728\u90FD\u4E0D\u7F3A\u4EBA\u624B\uFF0C\u8FC7\u4E9B\u65F6\u5019\u518D\u6765\u95EE\u95EE\u3002";
@@ -46963,7 +47063,7 @@ void main() {
       createCanvas: () => document.createElement("canvas"),
       createOption: (text, value) => new Option(text, value),
       requestName: ({ value }) => window.prompt("\u7ED9\u89D2\u8272\u53D6\u4E2A\u540D\u5B57\uFF081\u201312 \u4E2A\u5B57\uFF09", value),
-      pixelRatio: () => Math.min(devicePixelRatio || 1, 1.4),
+      pixelRatio: () => Math.min(devicePixelRatio || 1, innerWidth < 700 ? 1.75 : 2),
       survival: new URLSearchParams(location.search).get("survival") === "1"
     });
     canvas.addEventListener("pointerdown", app.pointerDown);

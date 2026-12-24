@@ -39,7 +39,7 @@ function lighting(scene) {
   sunlight.position.set(-13,22,10);
   sunlight.target.position.set(0,0,-2);
   sunlight.castShadow=true;
-  sunlight.shadow.mapSize.set(1536,1536);
+  sunlight.shadow.mapSize.set(2048,2048);
   sunlight.shadow.camera.left=-30;
   sunlight.shadow.camera.right=30;
   sunlight.shadow.camera.bottom=-30;
@@ -48,7 +48,7 @@ function lighting(scene) {
   sunlight.shadow.camera.far=95;
   sunlight.shadow.normalBias=.039;
   sunlight.shadow.bias=-.00014;
-  sunlight.shadow.radius=2.5;
+  sunlight.shadow.radius=4;
   scene.add(sunlight,sunlight.target);
   return {ambient,sunlight};
 }
@@ -137,14 +137,41 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
   let renderStats={calls:0,triangles:0};
   renderer.outputColorSpace=colorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.08;
+  renderer.toneMappingExposure=1.16;
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=THREE.PCFShadowMap;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
   const scene=new THREE.Scene();
   scene.background=new THREE.Color('#cbd9ad');
-  scene.fog=new THREE.Fog('#cbd9ad',48,155);
+  scene.fog=new THREE.Fog('#cbd9ad',58,190);
   const lights=lighting(scene);
+  // Gradient sky dome + sun glow, colours follow the time of day.
+  const skyUniforms={
+    topColor:{value:new THREE.Color('#8fc3e8')},
+    horizonColor:{value:new THREE.Color('#eef3d8')},
+    sunDirection:{value:new THREE.Vector3(-.45,.62,.34).normalize()},
+    sunColor:{value:new THREE.Color('#ffe9b8')},
+    sunStrength:{value:1},
+  };
+  const skyDome=new THREE.Mesh(
+    new THREE.SphereGeometry(420,24,14),
+    new THREE.ShaderMaterial({
+      uniforms:skyUniforms,side:THREE.BackSide,depthWrite:false,fog:false,
+      vertexShader:'varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader:`varying vec3 vDir;
+        uniform vec3 topColor; uniform vec3 horizonColor;
+        uniform vec3 sunDirection; uniform vec3 sunColor; uniform float sunStrength;
+        void main(){
+          float h=clamp(vDir.y,0.0,1.0);
+          vec3 color=mix(horizonColor,topColor,pow(h,0.55));
+          float sunAmount=max(dot(normalize(vDir),normalize(sunDirection)),0.0);
+          color+=sunColor*(pow(sunAmount,220.0)*1.4+pow(sunAmount,10.0)*0.28)*sunStrength;
+          gl_FragColor=vec4(color,1.0);
+        }`,
+    }));
+  skyDome.renderOrder=-10;
+  skyDome.frustumCulled=false;
+  scene.add(skyDome);
   const renderFishing=createFishingVisual(scene);
   const destinationRing=new THREE.Mesh(new THREE.RingGeometry(.77,1,32).rotateX(-Math.PI/2),
     new THREE.MeshBasicMaterial({color:'#fff4c1',transparent:true,depthWrite:false,toneMapped:false}));
@@ -194,6 +221,11 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
     const blend=THREE.MathUtils.smoothstep(day.hour,before.hour,after.hour);
     scene.background.copy(before.sky).lerp(after.sky,blend);
     scene.fog.color.copy(scene.background);
+    skyUniforms.horizonColor.value.copy(scene.background);
+    skyUniforms.topColor.value.copy(scene.background).lerp(new THREE.Color('#5f9fd6'),
+      THREE.MathUtils.smoothstep(lights.sunlight.intensity,.7,2.4)*.75);
+    skyUniforms.sunColor.value.copy(before.sun).lerp(after.sun,blend);
+    skyUniforms.sunStrength.value=THREE.MathUtils.smoothstep(lights.sunlight.intensity,.55,2.2);
     lights.ambient.color.copy(before.ambient).lerp(after.ambient,blend);
     lights.sunlight.color.copy(before.sun).lerp(after.sun,blend);
     lights.ambient.intensity=THREE.MathUtils.lerp(before.fill,after.fill,blend);
@@ -619,6 +651,7 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
     updateSky(day);
     woodland.animateLake(time,THREE.MathUtils.smoothstep(lights.sunlight.intensity,.55,2.57));
     bigMap.update(player,time,lanternLevel);
+    skyDome.position.set(player.x,0,player.z);
     if(woodland.setMeadowPlots(plots))renderer.shadowMap.needsUpdate=true;
     if(paddocks&&fields.updatePaddocks(paddocks))renderer.shadowMap.needsUpdate=true;
     fields.update(plots,now);

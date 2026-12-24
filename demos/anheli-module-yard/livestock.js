@@ -123,6 +123,7 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     processed:inventory(processedIds), orderDoneDay:-1,
     customHomeSite:null, workerUntil:0, job:null, notice:'',
     treasury:0, amenities:{road:0,beauty:0,security:0,hospital:0}, project:null,
+    education:0, studying:null,
     fishSales:null,
     homeId:openYard?'lumber_cabin':null, ownedHomes:defaultHomes, energy:100,
     homesteadOwned:openYard, homeSiteId:'yard', homeSitePrice:openYard?homesteadPrice:0,
@@ -200,6 +201,8 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
           treasury:counter(saved.treasury)?saved.treasury:0,
           amenities:Object.fromEntries(['road','beauty','security','hospital'].map(id=>[id,counter(saved.amenities?.[id])?saved.amenities[id]:0])),
           project:saved.project&&typeof saved.project.id==='string'&&counter(saved.project.endsAt)?saved.project:null,
+          education:counter(saved.education)?Math.min(4,saved.education):0,
+          studying:saved.studying&&counter(saved.studying.level)&&counter(saved.studying.endsAt)?saved.studying:null,
           fishSales:counter(saved.fishSales?.day)&&counter(saved.fishSales?.fullPriceSold)
             ?{day:saved.fishSales.day,fullPriceSold:Math.min(fishMarket.fullPriceCount,saved.fishSales.fullPriceSold)}:null,
           homeId:ownedHomes.has(saved.homeId)?saved.homeId:initial.homeId,
@@ -357,25 +360,53 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     return {treasury:state.treasury,amenities:{...state.amenities},
       project:state.project,next:{id:next.id,name:next.name,price:next.price}};
   }
+  // Education ladder: studying costs coins and time; higher levels earn more.
+  const educationLevels=[
+    {level:0,name:'未入学',wageRate:1},
+    {level:1,name:'小学',cost:200,seconds:60,wageRate:1.2},
+    {level:2,name:'初中',cost:500,seconds:90,wageRate:1.5},
+    {level:3,name:'高中',cost:1000,seconds:120,wageRate:1.9},
+    {level:4,name:'大学',cost:2500,seconds:180,wageRate:2.5},
+  ];
+  function educationStatus(){
+    const current=educationLevels[state.education];
+    const next=educationLevels[state.education+1]??null;
+    return {level:state.education,name:current.name,wageRate:current.wageRate,
+      studying:state.studying,next:next&&{name:next.name,cost:next.cost,seconds:next.seconds,wageRate:next.wageRate}};
+  }
+  function enroll(now=clock()){
+    if(state.studying)return '正在读'+educationLevels[state.studying.level].name+'，先读完这一级。';
+    const next=educationLevels[state.education+1];
+    if(!next)return '已经大学毕业了，是坝子里最有学问的人。';
+    if(state.coins<next.cost)return '读'+next.name+'需要学费 '+next.cost+' 安币，先攒一攒。';
+    if(state.energy<20)return '体力太低，先回家休息再来报名。';
+    return commit({...state,coins:state.coins-next.cost,energy:state.energy-20,
+      treasury:state.treasury+Math.floor(next.cost/2),
+      studying:{level:next.level,startedAt:now,endsAt:now+next.seconds*1000}},
+      '已报名'+next.name+'，学费 '+next.cost+' 安币（一半进系统总账办教育），约 '+next.seconds+' 秒后毕业。毕业后打工工钱按 '+next.wageRate+' 倍算。');
+  }
   const jobCatalog=[
     {id:'estate-farm',household:'望林大宅',work:'打理田地',wage:55,seconds:60},
     {id:'estate-herd',household:'丰谷庄',work:'照料牲畜',wage:50,seconds:60},
     {id:'estate-garden',household:'清和府',work:'看护花园',wage:45,seconds:50},
-    {id:'shop-help',household:'街边铺宅',work:'铺面帮工',wage:48,seconds:50},
-    {id:'tea-help',household:'茶山木楼',work:'采茶晒茶',wage:52,seconds:60},
+    {id:'shop-help',household:'街边铺宅',work:'铺面帮工',wage:48,seconds:50,requires:2},
+    {id:'tea-help',household:'茶山木楼',work:'采茶晒茶',wage:52,seconds:60,requires:1},
     {id:'river-help',household:'江边渔家',work:'晒网理鱼',wage:46,seconds:50},
   ];
   function jobListings(now=clock()){
     const day=Math.floor(now/gameDayMilliseconds);
+    const wageRate=educationLevels[state.education].wageRate;
     const listings=jobCatalog.map((job,index)=>({
       ...job,
+      wage:Math.round(job.wage*wageRate),
       demand:(day+index)%3===0?0:1+((day+index)%2),
       active:state.job?.id===job.id,
     }));
     if(state.project){
       const item=amenityCatalog.find(entry=>entry.id===state.project.id);
       listings.unshift({id:'project-'+item.id,household:'系统总账·'+item.name+'工程',
-        work:item.work,wage:60,seconds:60,demand:2,active:state.job?.id==='project-'+item.id,project:true});
+        work:item.work,wage:Math.round(60*wageRate),seconds:60,demand:2,active:state.job?.id==='project-'+item.id,project:true,
+        requires:item.id==='hospital'?3:item.id==='security'?2:0});
     }
     return listings;
   }
@@ -384,6 +415,8 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     const listing=jobListings(now).find(job=>job.id===id);
     if(!listing)return '先选一户人家应聘。';
     if(!listing.demand)return listing.household+'现在不缺人手，过些时候再来问问。';
+    if(listing.requires&&state.education<listing.requires)
+      return listing.household+'的活需要'+educationLevels[listing.requires].name+'学历，你现在是'+educationLevels[state.education].name+'，先去读书吧。';
     if(state.energy<10)return '体力太低了，先回家休息或吃点东西再来应聘。';
     if(listing.project&&state.treasury<listing.wage)
       return '系统总账里钱不够发工钱了。';
@@ -450,6 +483,11 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     }
     const managed=autoManage(state,now);
     if(managed)commit(managed);
+    if(state.studying&&now>=state.studying.endsAt){
+      const level=state.studying.level;
+      commit({...state,education:level,studying:null,
+        notice:'恭喜'+educationLevels[level].name+'毕业！打工工钱现在按 '+educationLevels[level].wageRate+' 倍算，能接的活也更多了。'});
+    }
     if(state.project&&now>=state.project.endsAt){
       const item=amenityCatalog.find(entry=>entry.id===state.project.id);
       commit({...state,project:null,
@@ -1284,7 +1322,7 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
       crops:{...state.crops}, fish:{...state.fish}, discoveredFish:[...state.discoveredFish],
       fishSales:state.fishSales&&{...state.fishSales},
       seeds:{...state.seeds},feed:{...state.feed},goods:{...state.goods},processed:{...state.processed},
-      order:marketOrder(),workerUntil:state.workerUntil,job:state.job,jobs:jobListings(),treasury:treasuryStatus(),
+      order:marketOrder(),workerUntil:state.workerUntil,job:state.job,jobs:jobListings(),treasury:treasuryStatus(),education:educationStatus(),
       ownedHomes:[...state.ownedHomes],
       homeRecords:Object.fromEntries(Object.entries(state.homeRecords).map(([id,record])=>[id,{...record}])),
       usedHomes:Object.fromEntries(Object.entries(state.usedHomes).map(([id,record])=>[id,{...record}])),
@@ -1299,7 +1337,7 @@ export function createLivestock(storage,{survival=false,cityMarket=false,clock=D
     fieldWorkQuote,plantPlots,waterPlots,harvestPlots,operatingSummary,
     catchFish,fishQuote,sellFish,eat,buySeed,buyFeed,sellGoods,
     processQuote,processGoods,sellProcessed,marketOrder,fulfillOrder,buySnack,
-    jobListings,applyJob,hireWorker,restHome,takeNotice,resolveSite,planZone,treasuryStatus,
+    jobListings,applyJob,hireWorker,restHome,takeNotice,resolveSite,planZone,treasuryStatus,educationStatus,enroll,
     buyHome,buyUsedHome,sellHome,repairHome,houseQuote,homeSiteQuote,buyHomestead,sellHomestead,marketHelp,snapshot,settle,
     listEstate,listingQuote,buyEstate,switchResident,renamePlayer,
     get playerName(){return state.playerName;},
