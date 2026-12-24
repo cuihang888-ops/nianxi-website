@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>安和里 · 瑞丽小世界</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#dfe9df;font:14px/1.5 -apple-system,"Microsoft YaHei",sans-serif;color:#514b3e}canvas#world{position:fixed;inset:0;width:100%;height:100%;touch-action:none}button{font:inherit;cursor:pointer;border:1px solid #cec5ad;background:#fffaf0;color:#64543d;border-radius:12px;padding:9px 12px}#hud{position:fixed;top:max(12px,env(safe-area-inset-top));left:14px;z-index:12;max-width:calc(100vw - 180px);pointer-events:none}#hud h1{font-size:19px;margin:0;text-shadow:0 1px 6px #fff}#hud small{font-size:11px}#hud strong{display:block;font-size:17px}#toolbar{position:fixed;left:14px;top:100px;z-index:13;display:flex;gap:5px;flex-wrap:wrap;max-width:calc(100vw - 190px)}#toolbar button{padding:6px 8px;font-size:12px}#toast{position:fixed;top:155px;left:50%;transform:translateX(-50%);z-index:45;max-width:calc(100vw - 28px);background:#fff9eaf2;color:#645039;padding:9px 15px;border:1px solid #d7c9ac;border-radius:16px;pointer-events:none;text-align:center}#toast:empty{display:none}#walkpad{position:fixed;bottom:max(20px,env(safe-area-inset-bottom));right:20px;z-index:21;width:128px;height:128px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:3px;touch-action:none}#walkpad button{padding:0;background:#fff9eabf;touch-action:none;user-select:none}#walkpad [data-dir="up"]{grid-column:2}#walkpad [data-dir="left"]{grid-row:2;grid-column:1}#walkpad [data-dir="right"]{grid-row:2;grid-column:3}#walkpad [data-dir="down"]{grid-row:3;grid-column:2}#walkpad span{grid-row:2;grid-column:2;text-align:center;align-self:center;font-size:10px;color:#605b47}#hint{position:fixed;right:14px;bottom:156px;z-index:11;font-size:11px;max-width:170px;text-align:right;pointer-events:none;text-shadow:0 1px 4px #fff}#loading{position:fixed;inset:0;display:grid;place-content:center;background:#edf0df;z-index:80;padding:25px}#loading[hidden]{display:none}@media(max-width:600px){#hud h1{font-size:16px}#hud{max-width:calc(100vw - 165px)}#toolbar{top:95px;max-width:calc(100vw - 165px)}#toast{top:200px;font-size:12px}#hint{font-size:10px;bottom:145px}#walkpad{width:112px;height:112px;right:12px;bottom:18px}}
+#toolbar{top:140px}
+@media(max-width:600px){#scene-state{display:none}#toolbar{top:95px}}
+#home-enter{position:fixed;left:50%;bottom:clamp(65px,14vh,124px);transform:translateX(-50%);
+  min-height:44px;z-index:22;border-color:#3b6048;background:#3b6048;color:#fffaf0;box-shadow:0 4px 15px #253d3040}
+#home-scene{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:90;background:#a7b584}
+#home-scene[hidden],#home-enter[hidden],#home-approach[hidden]{display:none}
+@media(max-width:640px){
+  #toolbar{max-width:calc(100vw - 201px);top:95px}
+  #toolbar button{padding-inline:6px}
+  #home-enter{left:14px;bottom:74px;transform:none}
+  #map-scene .ruili-economy[data-expanded="true"]{bottom:145px}
+  #map-scene .ruili-economy__body{max-height:min(48vh,calc(100dvh - 300px))}
+  #hint{display:none}
+}
+@media(max-width:360px){#map-scene .ruili-economy__body{max-height:max(80px,calc(100dvh - 420px))}}
+@media(max-height:440px) and (min-width:641px){
+  #hint{display:none}#toolbar{top:138px}
+  #map-scene .ruili-economy__body{max-height:max(80px,calc(100dvh - 250px))}
+}
+</style></head><body>
+<main id="map-scene">
+<canvas id="world" aria-label="瑞丽大道村落世界"></canvas>
+<header id="hud" style="background:rgba(255,250,239,.85);border-radius:12px;padding:5px 8px"><h1>安和里 · 瑞丽小世界</h1><small id="identity">免费生活试玩 · 本机存档</small><strong id="balance">1000 安币</strong><small id="scene-state">正在组装瑞丽地图…</small></header>
+<nav id="toolbar" aria-label="试玩快速前往"><button id="street-view">瑞丽大道</button><button id="lake-view">弄莫湖岸</button><button id="home-view">到家旁</button><button id="home-approach" hidden>到小院路口</button><button id="day-night">黄昏</button></nav>
+<button id="home-enter" type="button" hidden>进湖畔小院</button>
+<p id="toast" role="status" aria-live="polite"></p>
+<div id="economy-root"></div><div id="map-root"></div>
+<div id="hint">WASD / 方向键行走<br>拖动转镜头 · 双指或滚轮缩放</div>
+<div id="walkpad" aria-label="行走方向"><button data-dir="up" aria-label="向前走">↑</button><button data-dir="left" aria-label="向左走">←</button><span>行走</span><button data-dir="right" aria-label="向右走">→</button><button data-dir="down" aria-label="向后走">↓</button></div>
+<div id="loading"><h2>瑞丽大道生活试玩</h2><p>正在载入 Muse 地图与房屋模组…</p></div>
+</main>
+<iframe id="home-scene" title="湖畔小院" hidden></iframe>
+<script src="./bundle.js"></script></body></html>

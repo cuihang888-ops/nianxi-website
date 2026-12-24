@@ -28,22 +28,32 @@ function makeOverlay(canvas,ui){
   const scene=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,0,2);
   camera.position.z=1;
-  const texture=new THREE.CanvasTexture(canvas);
-  texture.colorSpace=THREE.SRGBColorSpace;
-  texture.minFilter=THREE.LinearFilter;
-  texture.generateMipmaps=false;
   const geometry=new THREE.PlaneGeometry(2,2);
-  const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
+  const material=new THREE.MeshBasicMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
   scene.add(new THREE.Mesh(geometry,material));
+  let textureWidth=0,textureHeight=0;
   return {
     render(renderer){
-      if(ui.draw())texture.needsUpdate=true;
+      const changed=ui.draw();
+      if(textureWidth!==canvas.width||textureHeight!==canvas.height){
+        // WebGL texture storage keeps its original size after the canvas resizes.
+        material.map?.dispose();
+        const texture=new THREE.CanvasTexture(canvas);
+        texture.colorSpace=THREE.SRGBColorSpace;
+        texture.minFilter=THREE.LinearFilter;
+        texture.generateMipmaps=false;
+        material.map=texture;
+        textureWidth=canvas.width;
+        textureHeight=canvas.height;
+      }else if(changed){
+        material.map.needsUpdate=true;
+      }
       const {autoClear}=renderer;
       renderer.autoClear=false;
       renderer.render(scene,camera);
       renderer.autoClear=autoClear;
     },
-    dispose(){texture.dispose();geometry.dispose();material.dispose();},
+    dispose(){material.map?.dispose();geometry.dispose();material.dispose();},
   };
 }
 

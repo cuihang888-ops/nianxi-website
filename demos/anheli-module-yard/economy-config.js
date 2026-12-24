@@ -26,7 +26,9 @@ export const crops=Object.freeze({
 
 export const fishMarket=Object.freeze({fullPriceCount:5,surplusRate:.35});
 export const fishBasketCapacity=12;
+export const cropWork=Object.freeze({sowEnergy:4,waterEnergy:2});
 export const cropFertilizer=Object.freeze({energy:2,growthTimeMultiplier:.75});
+export const cityHomeWearMilliseconds=24*60*60*1000;
 
 export const landMarket=Object.freeze({
   sizes:Object.freeze([2,3,4,5]),

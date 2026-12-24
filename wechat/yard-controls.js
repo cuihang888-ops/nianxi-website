@@ -1,13 +1,16 @@
 const actionLabels={
   season:'春', 'time-of-day':'白天', interact:'摸摸小羊', water:'给菜地浇水',
-  market:'去集市', 'home-route':'回林间小院', livestock:'围栏买卖', mount:'骑马', land:'买地',
-  'build-house':'建房', 'shop-homes':'买房', 'housing-close':'关闭',
-  'home-sites':'宅基地', 'buy-home-site':'买下宅地', 'sell-home-site':'卖出空宅地', 'visit-home-site':'去看地',
-  'housing-market':'去集市办理建房', 'rename-player':'改名字',
-  'land-kind':'农田', 'land-smaller':'缩小', 'land-larger':'放大', 'pen-land':'选地建围栏',
+  market:'去集市', 'home-route':'回林间小院', livestock:'围栏买卖', mount:'骑马', land:'买田',
+  'settle-home':'安家', 'fence-land':'圈地', 'build-fence':'建篱笆',
+  'build-house':'选地建房', 'shop-homes':'购买现房', 'housing-close':'关闭', 'housing-back':'返回安家',
+  'home-sites':'只买宅地', 'buy-home-site':'买下宅地', 'sell-home-site':'卖出空宅地', 'visit-home-site':'去看地',
+  'rename-player':'改名字',
+  'north-bank-route':'北岸步道', 'field-route':'我的田地', 'route-cancel':'停下', 'fish-log':'鱼类手记',
+  'survey-close':'完成选地', 'land-smaller':'缩小', 'land-larger':'放大', 'pen-land':'选地建围栏',
   fishing:'下竿', 'lake-route':'去湖边', 'pen-route':'去围栏',
   reel:'收竿', 'buy-plot':'买地', zoom:'近看', eat:'吃饭', 'market-help':'领开荒补助',
   sow:'播种', irrigate:'浇水', fertilize:'施肥', harvest:'收获', 'buy-seed':'购买种子',
+  'buy-seed-pack':'买3份',
   'sell-crops':'卖出收成', 'sell-plot':'退回空田', 'sell-goods':'卖出畜产',
   'sell-fish':'卖出鱼获', 'house-upgrade':'开工建造', 'house-sell':'挂牌出售宅院',
   'house-repair':'修缮住宅', 'buy-used-house':'买入宅院',
@@ -45,7 +48,7 @@ export function createYardControls(){
     if(!elements.has(id))elements.set(id,control());
     return elements.get(id);
   }
-  for(const id of ['reel','home-route','buy-plot','market-help','sell-plot','house-upgrade','house-sell','house-repair','buy-used-house','house-cancel-sale','switch-player']){
+  for(const id of ['reel','home-route','buy-plot','market-help','sell-plot','build-fence','house-upgrade','house-sell','house-repair','buy-used-house','house-cancel-sale','switch-player']){
     actions.get(id).hidden=true;
   }
   const choices=type=>type==='house'
@@ -57,7 +60,7 @@ export function createYardControls(){
     querySelector(selector){return actions.get(selector.slice(13,-1));},
     querySelectorAll(selector){return selector==='[data-action]'?[...actions.values()]:choices(selector.slice(6,-1));},
   };
-  element('message').textContent='想安家，可以直接点「买地」「建房」或「买房」。';
+  element('message').textContent='点「安家」选地建房，点「圈地」建篱笆。';
   return {document,actions,element,choices,createOption:(textContent,value)=>({textContent,value})};
 }
 
@@ -67,26 +70,30 @@ const border='#d3d8be';
 const muted='#5d7060';
 const marketTabs=[['farm','田地'],['market','养殖'],['fish','鱼获'],['house','宅院']];
 const ownerTabs=[...marketTabs,['city','城主']];
-const travelActions=['market','home-route','land'];
-const housingActions=['land','build-house','shop-homes','home-sites'];
-const surveyActions=['land-kind','land-smaller','land-larger','buy-plot','sell-plot'];
-const surveyLabels=['land-legend','land-quote'];
+const travelActions=['market','home-route'];
+const quickActions=['settle-home','fence-land'];
+const homeActions=['build-house','shop-homes','home-sites','land'];
+const surveyActions=['land-smaller','land-larger','buy-plot','build-fence','sell-plot'];
+const surveyLabels=['land-legend','land-quote','land-help'];
 const surveyColors=['#315b34','#385c89','#844d4e'];
-const localActions=['fishing','reel','sow','irrigate','fertilize','harvest','interact','livestock','mount'];
-const panelTitles={farm:'田地与农产',market:'牲畜与饲料',fish:'出售鱼获',house:'建房与升级',estate:'买房',site:'宅基地',city:'城主账本',pen:'围栏',settings:'菜单'};
+const localActions=['fishing','reel','fish-log','sow','irrigate','fertilize','harvest','interact','livestock','mount'];
+const panelTitles={farm:'田地与农产',market:'牲畜与饲料',fish:'出售鱼获',home:'安家',house:'选地建房',estate:'购买现房',site:'宅基地',city:'城主账本',pen:'围栏',settings:'菜单',explore:'去逛逛',guide:'初到安和里',journal:'鱼类手记'};
 const inventoryLabels=['livestock-capacity','goods-basket','livestock-result','livestock-storage'];
 const panelContent={
-  farm:{actions:['buy-seed','sell-crops'],labels:['farm-plot-state','crop-price','farm-inventory','farm-feedback'],pickers:['plot-picker','crop-picker']},
+  farm:{actions:['buy-seed','buy-seed-pack','sell-crops'],labels:['farm-plot-state','crop-price','farm-inventory','farm-feedback'],pickers:['plot-picker','crop-picker']},
   market:{actions:['sell-goods'],labels:inventoryLabels},
   pen:{actions:['pen-land'],labels:inventoryLabels},
   fish:{actions:['sell-fish'],labels:['fish-basket','fish-quote','fish-feedback','fish-catalog']},
-  house:{actions:['housing-market','switch-player','house-sell','house-cancel-sale','buy-used-house','house-upgrade','house-repair'],
-    labels:['market-status','housing-guide','housing-result','estate-summary','estate-confirm','home-site-status','product-name','house-progress','house-price',
+  home:{actions:homeActions,labels:['house-progress','housing-result']},
+  house:{actions:['housing-back','build-house','shop-homes','switch-player','house-sell','house-cancel-sale','house-upgrade','house-repair'],
+    labels:['housing-guide','housing-result','estate-summary','estate-confirm','product-name','house-progress','house-price',
       'product-floor-plan','product-silhouette','product-experience','product-expansion'],choice:'house',pickers:['home-site-picker']},
-  estate:{actions:['housing-market','buy-used-house'],labels:['housing-guide','estate-summary','housing-result']},
-  site:{actions:['buy-home-site','sell-home-site','visit-home-site'],labels:['housing-guide','home-site-status','home-site-price','housing-result'],pickers:['home-site-picker']},
+  estate:{actions:['housing-back','buy-used-house'],labels:['housing-guide','estate-summary','housing-result']},
+  site:{actions:['housing-back','build-house','buy-home-site','sell-home-site','visit-home-site'],labels:['housing-guide','home-site-status','home-site-price','housing-result'],pickers:['home-site-picker']},
   city:{actions:['switch-player'],labels:['player-role','city-balance','city-receipts']},
   settings:{actions:['lake-route','pen-route','season','time-of-day','eat','market-help'],choice:'avatar'},
+  explore:{actions:['lake-route','north-bank-route','pen-route','field-route']},
+  journal:{labels:['fish-discoveries','fish-basket','fish-feedback']},
 };
 
 const label=node=>node.textContent||node.children?.map(label).join(' · ')||'';
@@ -114,6 +121,7 @@ export function createYardCanvasUI(controls,canvas){
   const {actions,element,choices}=controls;
   let viewport,active='',scroll=0,maxScroll=0,clipTop=0,clipBottom=0;
   let hits=[],last='',drag=null,dirty=true,marketOpen=false,penOpen=false,surveyOpen=false,housingMode='';
+  let choosingHouse=false;
   let lastMessage='',noticeUntil=0;
   let stick={x:0,y:0,radius:42},stickTouch=null,stickX=0,stickY=0;
   function resize(value,pixelRatio=1){
@@ -187,6 +195,7 @@ export function createYardCanvasUI(controls,canvas){
       penOpen=false;
     }
     active=next;
+    choosingHouse=false;
     scroll=0;
     dirty=true;
   }
@@ -206,14 +215,16 @@ export function createYardCanvasUI(controls,canvas){
     ctx.strokeStyle='#fff9ecdd';
     ctx.stroke();
   }
-  function drawSurvey(x,bottom,width){
+  function drawSurvey(x,bottom,width,fenceMode){
     const selectedActions=surveyActions.filter(id=>!actions.get(id).hidden);
     const padding=8,gap=4,buttonHeight=44;
     const inside=width-padding*2;
     ctx.font='13px sans-serif';
     const quote=wrap(ctx,label(element('land-quote')),inside,3);
+    ctx.font='11px sans-serif';
+    const help=wrap(ctx,label(element('land-help')),inside,2);
     const legend=label(element('land-legend')).split(' · ');
-    const height=padding*2+17+quote.length*16+buttonHeight+gap;
+    const height=padding*2+17+quote.length*16+help.length*14+buttonHeight+gap;
     const y=bottom-height;
     plate(x,y,width,height);
     hits.push({id:'land-survey',x,y,w:width,h:height,activate:()=>{}});
@@ -223,11 +234,16 @@ export function createYardCanvasUI(controls,canvas){
       legendX+=ctx.measureText(entry).width+8;
     }
     quote.forEach((line,index)=>text(line,x+padding,y+padding+24+index*16));
-    const buttonWidth=(inside-(selectedActions.length-1)*gap)/selectedActions.length;
+    help.forEach((line,index)=>text(line,x+padding,y+padding+23+quote.length*16+index*14,11,muted));
+    const widths=selectedActions.map(id=>id==='land-smaller'||id==='land-larger'?1:2);
+    const unit=(inside-(selectedActions.length-1)*gap)/widths.reduce((sum,width)=>sum+width,0);
+    let buttonX=x+padding;
     for(const [index,id] of selectedActions.entries()){
       const node=actions.get(id);
-      const caption=id==='buy-plot'?'确认买入':id==='sell-plot'?'卖出':node.textContent.replace('用途 · ','');
-      button(id,node,x+padding+index*(buttonWidth+gap),bottom-padding-buttonHeight,buttonWidth,buttonHeight,null,false,false,caption);
+      const caption=id==='buy-plot'?(fenceMode?'买地建篱笆':'买下田地'):id==='sell-plot'?'卖出':id==='build-fence'?'建篱笆':node.textContent;
+      const buttonWidth=widths[index]*unit;
+      button(id,node,buttonX,bottom-padding-buttonHeight,buttonWidth,buttonHeight,null,false,false,caption);
+      buttonX+=buttonWidth+gap;
     }
   }
   function draw(){
@@ -235,12 +251,15 @@ export function createYardCanvasUI(controls,canvas){
     const {width,height,safeTop,safeBottom,safeLeft,safeRight}=viewport;
     const context=element('yard-context');
     const place=context.dataset.kind||context.value;
-    const surveying=element('land-survey').open;
+    const survey=element('land-survey');
+    const surveying=survey.open;
+    const fenceMode=survey.dataset.purpose==='paddock';
     if(surveying!==surveyOpen){
       surveyOpen=surveying;
       if(surveyOpen){active='';scroll=0;}
       dirty=true;
     }
+    if(active==='journal'&&actions.get('fish-log').hidden){active='';scroll=0;dirty=true;}
     const atMarket=!surveyOpen&&element('city-market').open;
     const requestedHousing=element('housing-panel').dataset.mode||'';
     const atPen=!surveyOpen&&!actions.get('livestock').hidden&&!atMarket&&element('livestock-market').open;
@@ -262,6 +281,7 @@ export function createYardCanvasUI(controls,canvas){
       if(!requestedHousing&&active===housingMode&&!marketOpen)active='';
       if(requestedHousing)active=requestedHousing;
       housingMode=requestedHousing;
+      choosingHouse=false;
       scroll=0;
       dirty=true;
     }
@@ -290,9 +310,9 @@ export function createYardCanvasUI(controls,canvas){
       return [node.value,node.children.map(label)];
     };
     const mark=JSON.stringify([
-      marketOpen,surveyOpen,isOwner,active,housingMode,scroll,active||surveyOpen?'':notice,active||surveyOpen?'':context.textContent,
-      [...travelActions,...housingActions,'rename-player',...local,...(surveyOpen?surveyActions:content?.actions??[])].map(actionState),
-      ['avenue-location','farm-status',...(surveyOpen?surveyLabels:content?.labels??[])].map(labelState),
+      marketOpen,surveyOpen,isOwner,active,housingMode,fenceMode,choosingHouse,scroll,active||surveyOpen?'':notice,active||surveyOpen?'':context.textContent,
+      [...travelActions,...quickActions,'rename-player','route-cancel',...local,...(surveyOpen?[...surveyActions,'survey-close']:content?.actions??[])].map(actionState),
+      ['avenue-location','farm-status','route-status',...(surveyOpen?surveyLabels:content?.labels??[])].map(labelState),
       (chooseCrop?['crop-picker']:content?.pickers??[]).map(pickerState),
       content?.choice?choices(content.choice).map(node=>[label(node),node.getAttribute('aria-pressed')]):null,
       active==='market'||active==='pen'
@@ -311,14 +331,15 @@ export function createYardCanvasUI(controls,canvas){
     const right=left+usable;
     const hudWidth=Math.min(usable-(surveyOpen?0:126),210);
     plate(left,top,hudWidth,46);
-    text(surveyOpen?'安和里 · 选地':marketOpen?'安和里 · 瑞丽集市':'安和里 · 林间小院',left+8,top+11,15);
+    const title=surveyOpen?(fenceMode?'安和里 · 圈地建篱笆':'安和里 · 买田'):marketOpen?'安和里 · 瑞丽集市':'安和里 · 林间小院';
+    text(title,left+8,top+11,15);
     text(label(element('farm-status')),left+8,top+32,12);
     if(!surveyOpen){
       action('rename-player',right-118,top,64,42);
       button('tab-settings',control('菜单'),right-48,top,48,42,()=>switchMenu('settings'),active==='settings');
-      const quickWidth=(Math.min(usable,307)-15)/4;
-      housingActions.forEach((id,index)=>button(id,actions.get(id),left+index*(quickWidth+5),top+52,quickWidth,42,null,
-        id==='build-house'&&active==='house'||id==='shop-homes'&&active==='estate'||id==='home-sites'&&active==='site'));
+      const quickWidth=(Math.min(usable,182)-5)/2;
+      quickActions.forEach((id,index)=>button(id,actions.get(id),left+index*(quickWidth+5),top+52,quickWidth,42,null,
+        id==='settle-home'&&Boolean(housingMode)));
     }
     const location=element('avenue-location');
     if(!location.hidden&&location.textContent){
@@ -331,24 +352,22 @@ export function createYardCanvasUI(controls,canvas){
     drawJoystick();
     const stripX=Math.max(stick.x+stick.radius+9,right-380);
     const stripWidth=right-stripX;
-    const travel=travelActions.filter(id=>!actions.get(id).hidden&&(id!=='land'||surveyOpen));
+    const travel=surveyOpen?['survey-close']:['tab-explore',...travelActions.filter(id=>!actions.get(id).hidden)];
     const travelWidth=(stripWidth-(travel.length-1)*5)/travel.length;
-    travel.forEach((id,index)=>action(id,stripX+index*(travelWidth+5),bottom-42,travelWidth,42));
+    travel.forEach((id,index)=>{
+      const x=stripX+index*(travelWidth+5);
+      if(id==='tab-explore')button(id,control('去逛逛'),x,bottom-42,travelWidth,42,()=>switchMenu('explore'),active==='explore');
+      else action(id,x,bottom-42,travelWidth,42);
+    });
     let panelBottom=bottom-50;
     if(surveyOpen){
-      drawSurvey(stripX,panelBottom,stripWidth);
+      drawSurvey(stripX,panelBottom,stripWidth,fenceMode);
       return true;
     }
-    if(marketOpen){
+    if(marketOpen&&!housingMode){
       const tabs=isOwner?ownerTabs:marketTabs;
       const tabWidth=(stripWidth-(tabs.length-1)*4)/tabs.length;
-      tabs.forEach(([id,name],index)=>button('tab-'+id,control(name),stripX+index*(tabWidth+4),panelBottom-40,tabWidth,40,()=>{
-        if(id==='house'&&housingMode&&active==='house'){
-          actions.get('housing-close').fire();
-          scroll=0;
-          dirty=true;
-        }else switchMenu(id);
-      },active===id));
+      tabs.forEach(([id,name],index)=>button('tab-'+id,control(name),stripX+index*(tabWidth+4),panelBottom-40,tabWidth,40,()=>switchMenu(id),active===id));
       panelBottom-=48;
     }else if(!active){
       if(place&&context.textContent){
@@ -369,12 +388,24 @@ export function createYardCanvasUI(controls,canvas){
           index++;
         }
         for(const id of local){
-          action(id,stripX+(index%columns)*(actionWidth+5),panelBottom+Math.floor(index/columns)*45,actionWidth,41);
+          const x=stripX+(index%columns)*(actionWidth+5),y=panelBottom+Math.floor(index/columns)*45;
+          if(id==='fish-log')button(id,actions.get(id),x,y,actionWidth,41,()=>switchMenu('journal'));
+          else action(id,x,y,actionWidth,41);
           index++;
         }
       }
     }
     if(!active){
+      const route=labelState('route-status');
+      if(route){
+        const y=panelBottom-34;
+        const marketOrHomeGoing=travel.some(id=>actions.get(id)?.textContent.startsWith('取消'));
+        const stopWidth=marketOrHomeGoing?0:47;
+        plate(stripX,y,stripWidth-stopWidth-(stopWidth?4:0),29);
+        text(route,stripX+7,y+15,12);
+        if(stopWidth)action('route-cancel',right-stopWidth,y,stopWidth,29);
+        panelBottom-=40;
+      }
       ctx.font='12px sans-serif';
       const lines=wrap(ctx,notice,Math.max(0,stripWidth-18),2);
       if(lines.length){
@@ -390,8 +421,11 @@ export function createYardCanvasUI(controls,canvas){
     if(portrait)panelBottom=Math.min(panelBottom,stick.y-stick.radius-7);
     const panelWidth=Math.min(portrait?usable:stripWidth,433);
     const panelX=right-panelWidth;
-    const overlapsQuickActions=panelX<left+Math.min(usable,307);
-    const panelY=Math.max(top+(overlapsQuickActions?102:51),panelBottom-Math.min(height*.58,382));
+    const overlapsQuickActions=panelX<left+Math.min(usable,182);
+    const preferredHeight=active==='house'&&housingMode&&!choosingHouse
+      ?265
+      :({home:181,estate:224,site:322,explore:190,guide:225,journal:194}[active]??382);
+    const panelY=Math.max(top+(overlapsQuickActions?102:51),panelBottom-Math.min(height*.66,preferredHeight));
     const panelHeight=panelBottom-panelY;
     if(panelHeight<75)return true;
     plate(panelX,panelY,panelWidth,panelHeight);
@@ -401,6 +435,7 @@ export function createYardCanvasUI(controls,canvas){
     clipBottom=panelY+panelHeight-4;
     hits.push({id:'menu-panel',x:panelX,y:panelY,w:panelWidth,h:panelHeight,activate:()=>{}});
     text(panelTitles[active],panelLeft+2,panelY+22,15);
+    if(housingMode&&housingMode!=='home')action('housing-back',right-144,panelY+4,83,36);
     button('close-panel',control('关闭'),right-57,panelY+4,50,36,()=>switchMenu(active));
     let y=clipTop-scroll;
     ctx.save();
@@ -418,29 +453,33 @@ export function createYardCanvasUI(controls,canvas){
       }
       y+=3;
     };
-    const actionRow=(ids,onTap)=>{
+    const actionRow=(ids,onTap,maxColumns=3)=>{
       const shown=ids.filter(id=>actions.has(id)&&!actions.get(id).hidden);
       if(!shown.length)return;
-      const columns=Math.min(shown.length,3);
+      const columns=Math.min(shown.length,maxColumns);
       const w=(inside-4*(columns-1))/columns;
       shown.forEach((id,index)=>button(id,actions.get(id),panelLeft+(index%columns)*(w+4),y+Math.floor(index/columns)*42,w,38,onTap?()=>onTap(id):null,false,true));
       y+=Math.ceil(shown.length/columns)*42;
     };
-    const choicesGrid=(nodes,type)=>{
+    const guideButton=()=>{
+      button('tab-guide',control('初到安和里'),panelLeft,y,inside,38,()=>switchMenu('guide'),false,true);
+      y+=42;
+    };
+    const choicesGrid=(nodes,type,onTap)=>{
       for(let index=0;index<nodes.length;index+=2){
         const w=(inside-4)/2;
-        nodes.slice(index,index+2).forEach((node,column)=>button(type+'-'+node.dataset[type],node,panelLeft+column*(w+4),y,w,35,null,false,true));
+        nodes.slice(index,index+2).forEach((node,column)=>button(type+'-'+node.dataset[type],node,panelLeft+column*(w+4),y,w,35,
+          onTap?()=>onTap(node):null,false,true));
         y+=39;
       }
     };
-    if(marketOpen&&active==='house'&&!housingMode)line('market-status',14);
     if(active==='farm'){
       line('farm-plot-state');
       picker('plot-picker',panelLeft,y,(inside-4)/2);
       picker('crop-picker',panelLeft+(inside+4)/2,y,(inside-4)/2);
       y+=39;
       line('crop-price');
-      actionRow(['buy-seed']);
+      actionRow(['buy-seed','buy-seed-pack']);
       line('farm-inventory');
       actionRow(['sell-crops']);
       line('farm-feedback');
@@ -459,9 +498,11 @@ export function createYardCanvasUI(controls,canvas){
         ctx.font='12px sans-serif';
         wrap(ctx,label(subtitle),inside-6,2).forEach(item=>{text(item,panelLeft+2,y+8,12,muted);y+=16;});
         if(buttons.length){
-          const w=(inside-4*(buttons.length-1))/buttons.length;
-          buttons.forEach((node,index)=>button('market-'+Object.keys(node.dataset)[0]+'-'+row.dataset.livestock,node,panelLeft+index*(w+4),y,w,33,null,false,true));
-          y+=39;
+          const columns=Math.min(buttons.length,3);
+          const w=(inside-4*(columns-1))/columns;
+          buttons.forEach((node,index)=>button('market-'+Object.keys(node.dataset)[0]+'-'+row.dataset.livestock,node,
+            panelLeft+(index%columns)*(w+4),y+Math.floor(index/columns)*39,w,33,null,false,true));
+          y+=Math.ceil(buttons.length/columns)*39;
         }
       }
     }else if(active==='fish'){
@@ -470,34 +511,55 @@ export function createYardCanvasUI(controls,canvas){
       if(marketOpen)actionRow(['sell-fish']);
       line('fish-feedback');
       line('fish-catalog');
+    }else if(active==='home'){
+      line('house-progress',14);
+      actionRow(['build-house','shop-homes']);
+      actionRow(['home-sites','land']);
+      line('housing-result');
     }else if(active==='house'){
-      if(marketOpen&&!housingMode){
-        actionRow(['switch-player']);
+      if(!housingMode){
+        line('house-progress',14);
+        actionRow(['build-house','shop-homes']);
         line('estate-summary');
         line('estate-confirm');
-        actionRow(['house-sell','house-cancel-sale','buy-used-house']);
+        actionRow(['house-sell','house-cancel-sale','house-repair']);
+        actionRow(['switch-player']);
+        line('housing-result');
+      }else{
+        picker('home-site-picker',panelLeft,y,inside);
+        y+=40;
+        const model=label(element('product-name'));
+        button('house-model-picker',control(model+' ▸'),panelLeft,y,inside,40,()=>{
+          choosingHouse=!choosingHouse;
+          scroll=0;
+          dirty=true;
+        },choosingHouse,true);
+        y+=45;
+        if(choosingHouse){
+          choicesGrid(choices('house'),'house',node=>{
+            node.fire();
+            choosingHouse=false;
+            scroll=0;
+            dirty=true;
+          });
+        }
+        line('house-progress');
+        line('house-price',13);
+        actionRow(['house-upgrade']);
+        line('housing-result');
+        line('housing-guide',12);
       }
-      if(housingMode)line('housing-guide',13);
-      picker('home-site-picker',panelLeft,y,inside);
-      y+=40;
-      line('product-name',14);
-      line('house-progress',13);
-      line('house-price',13);
-      actionRow(['housing-market','house-upgrade','house-repair']);
-      line('housing-result');
-      choicesGrid(choices('house'),'house');
-      for(const id of ['product-floor-plan','product-silhouette','product-experience','product-expansion'])line(id);
     }else if(active==='estate'){
       line('estate-summary',14);
-      line('housing-guide');
-      actionRow(['housing-market','buy-used-house']);
+      actionRow(['buy-used-house']);
       line('housing-result');
+      line('housing-guide');
     }else if(active==='site'){
       picker('home-site-picker',panelLeft,y,inside);
       y+=40;
       line('home-site-status',14);
       line('home-site-price',13);
-      actionRow(['buy-home-site','sell-home-site','visit-home-site']);
+      actionRow(['buy-home-site','sell-home-site','visit-home-site','build-house'],null,2);
       line('housing-result');
       line('housing-guide');
     }else if(active==='city'){
@@ -505,6 +567,25 @@ export function createYardCanvasUI(controls,canvas){
       line('city-balance',14);
       actionRow(['switch-player']);
       line('city-receipts');
+    }else if(active==='explore'){
+      actionRow(['lake-route','north-bank-route','pen-route','field-route'],id=>{
+        actions.get(id).fire();
+        switchMenu('explore');
+      },2);
+      guideButton();
+    }else if(active==='guide'){
+      for(const value of ['想逛逛，就去湖边钓鱼。鱼获可以在瑞丽集市卖掉。','想住下来，点「安家」选宅地和房型。','种田先买田，再到集市买种子。养动物就去「圈地」建篱笆。']){
+        ctx.font='13px sans-serif';
+        for(const item of wrap(ctx,value,inside-6,3)){
+          text(item,panelLeft+2,y+8,13,muted);
+          y+=17;
+        }
+        y+=6;
+      }
+    }else if(active==='journal'){
+      line('fish-discoveries',14);
+      line('fish-basket');
+      line('fish-feedback');
     }else if(active==='settings'){
       actionRow(['lake-route','pen-route'],id=>{
         actions.get(id).fire();
@@ -512,6 +593,7 @@ export function createYardCanvasUI(controls,canvas){
       });
       actionRow(['season','time-of-day']);
       actionRow(['eat','market-help']);
+      guideButton();
       choicesGrid(choices('avatar'),'avatar');
     }
     ctx.restore();

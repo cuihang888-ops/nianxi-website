@@ -1,0 +1,76 @@
+
+function serialize(){return {v:1,money:state.money,inv:{...state.inv},hour:state.hour,testClaimed:state.testClaimed,
+ horse:horse.owned?{x:horse.x,z:horse.z,ang:horse.ang,mounted:horse.mounted}:null,player:{x:player.x,z:player.z},
+ houses:houses.filter(h=>!h.dressing).map(h=>({kind:h.kind,x:h.x,z:h.z,ang:h.ang})),
+ pens:pens.map(p=>({kind:p.kind,x:p.x,z:p.z,ang:p.ang,goods:{...p.goods},animals:p.animals.map(a=>({type:a.type,x:a.x,z:a.z}))}))};}
+function valid(d){
+ const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&p.x>=B.minX&&p.x<=B.maxX&&p.z>=B.minZ&&p.z<=B.maxZ;
+ const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e12;
+ const goods=o=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.entries(o).every(([k,v])=>Object.hasOwn(SELL,k)&&count(v));
+ const building=p=>point(p)&&Number.isFinite(p.ang)&&Object.hasOwn(FOOT,p.kind);
+ return d&&d.v===1&&count(d.money)&&goods(d.inv)&&Number.isFinite(d.hour)&&d.hour>=0&&d.hour<24&&point(d.player)
+ &&(d.testClaimed===undefined||typeof d.testClaimed==='boolean')
+ &&(d.horse==null||(point(d.horse)&&Number.isFinite(d.horse.ang)&&typeof d.horse.mounted==='boolean'))
+ &&Array.isArray(d.houses)&&d.houses.length<=2000&&d.houses.every(h=>building(h)&&!FOOT[h.kind].pen)
+ &&Array.isArray(d.pens)&&d.pens.length<=2000&&d.pens.every(p=>building(p)&&FOOT[p.kind].pen&&goods(p.goods)
+ &&Array.isArray(p.animals)&&p.animals.length<=FOOT[p.kind].cap&&p.animals.every(a=>point(a)&&Object.hasOwn(ANIMALS,a.type)&&ANIMALS[a.type].pen===p.kind));
+}
+function restore(d){
+ houses=houses.filter(h=>h.dressing);pens=[];animals=[];
+ Object.assign(horse,{owned:false,mounted:false,coming:false});restoreData=d;load();restoreData=null;
+ cam.x=player.x;cam.z=player.z;
+}
+function persist(){
+ if(blocked)return false;
+ try{const value=serialize();if(!valid(value))throw Error('invalid');storage.setItem(SAVE_KEY,JSON.stringify(value));saveError='';return true;}
+ catch{saveError='未能保存，进度已保留在原档，请重试';onNotice(saveError);return false;}
+}
+function transact(fn){
+ if(blocked)return {ok:false,error:{message:saveError}};
+ const before=serialize();inTransaction=true;
+ try{fn();}finally{inTransaction=false;}
+ if(!persist()){restore(before);return {ok:false,error:{message:saveError}};}
+ return {ok:true};
+}
+genWorld();
+try{const raw=storage.getItem(SAVE_KEY);if(raw){const d=JSON.parse(raw);if(!valid(d))throw Error('invalid');restore(d);}}
+catch{blocked=true;saveError='这个试玩存档暂时无法读取，原数据保留；请勿清档';}
+let disposed=false;
+function resizeNative(width,height,ratio=1){VW=width;VH=height;DPR=Math.min(2,Math.max(1,ratio));cv.width=Math.round(width*DPR);cv.height=Math.round(height*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);vigCv=null;}
+function model(){
+ const mine=[...houses.filter(h=>!h.dressing),...pens];
+ let prompt='左下摇杆行走 · 建造后点空地放置';
+ if(horse.mounted)prompt='骑行中 · 点交互下马';
+ else if(horse.owned&&Math.hypot(horse.x-player.x,horse.z-player.z)<8)prompt='点交互上马';
+ else if(Math.hypot(market.x-player.x,market.z-player.z)<44)prompt='勐卯集市 · 可卖货、买马和领测试金';
+ else if(nearestPen())prompt='靠近栏舍 · 点交互收取产物';
+ if(ghost)prompt=ghost.err||('点空地放置'+FOOT[ghost.kind].name);
+ return {money:state.money,hour:state.hour,inventory:{...state.inv},selected:buildSel,
+ nearMarket:Math.hypot(market.x-player.x,market.z-player.z)<44,horse:{...horse},
+ buildings:mine.map((b,i)=>({id:String(i),name:FOOT[b.kind].name,cost:FOOT[b.kind].cost,blocked:!!(b.pen&&b.animals.length)})),
+ prompt,notice,error:saveError||assetError,loading:UH_IMGS.some(im=>!im.__ready),
+ player:{...player},camera:{...cam},counts:{houses:houses.length,pens:pens.length,animals:animals.length},
+ owned:serialize(),goods:pens.map(p=>({...p.goods})),version:'muse-a4cd210-wechat-v1'};
+}
+return {
+ resize:resizeNative,
+ update(dt){if(!disposed&&!blocked)update(Math.max(0,Math.min(.05,dt)));},
+ render(){if(!disposed&&VW&&VH)render();},
+ move(x,z){joyVec={x:Number(x)||0,z:Number(z)||0};},
+ select(i){buildSel=buildSel===i?-1:i;ghostAt();},
+ placeScreen(x,y){if(buildSel<0)return{ok:false};const p=screenToWorld(x,y);mouse.wx=p.x;mouse.wz=p.z;ghostAt();if(ghost?.err){toast(ghost.err);return{ok:false};}return transact(attemptBuild);},
+ action(id,arg){
+  if(id==='select'){this.select(arg);return{ok:true};}
+  if(id==='cancel'){buildSel=-1;ghost=null;return{ok:true};}
+  if(id==='zoomIn'||id==='zoomOut'){cam.zoom=clamp(cam.zoom*(id==='zoomIn'?1.2:1/1.2),1.4,9);return{ok:true};}
+  if(id==='callHorse'){callHorse();return{ok:true};}
+  if(['grant','buyHorse','sellGoods','sellBuilding'].includes(id)&&Math.hypot(market.x-player.x,market.z-player.z)>=44){toast('走近勐卯集市再交易');return{ok:false};}
+  const fn={grant:claimGrant,buyHorse,interact,animal:()=>{if(ANIMALS[arg])buyAnimal(arg);},sellGoods,
+   sellBuilding:()=>{const b=[...houses.filter(h=>!h.dressing),...pens][Number(arg)];if(b&&!(b.pen&&b.animals.length))sellBuilding(b);}}[id];
+  if(!fn)return{ok:false};return transact(fn);
+ },
+ zoom(factor){cam.zoom=clamp(cam.zoom*factor,1.4,9);},
+ snapshot:model,save:persist,
+ dispose(){disposed=true;joyVec={x:0,z:0};for(const c of tileCache.values()){c.width=0;c.height=0;}tileCache.clear();shadowCv.width=0;shadowCv.height=0;if(vigCv){vigCv.width=0;vigCv.height=0;}},
+};
+}

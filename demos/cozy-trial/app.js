@@ -1,0 +1,19 @@
+import * as THREE from 'three';
+import {createCozyTrial} from '../../src/cozy-trial/scene.js';
+import {createCozyUI} from '../../wechat/cozy-ui.js';
+const canvas=document.querySelector('#world'),hud=document.querySelector('#hud');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const ui=createCozyUI(hud),trial=createCozyTrial(THREE,{createCanvas:()=>document.createElement('canvas'),storage:localStorage,onNotice:text=>ui.toast(text)});
+let viewport,last=performance.now(),hidden=false,joyId=null,previousPinch=0,blocked=false;
+const points=new Map(),keys=new Set();
+function resize(){viewport={width:innerWidth,height:innerHeight,pixelRatio:Math.min(2,devicePixelRatio),safeTop:0,safeBottom:14,safeLeft:0,safeRight:0};renderer.setPixelRatio(viewport.pixelRatio);renderer.setSize(innerWidth,innerHeight,false);trial.resize(innerWidth,innerHeight);ui.resize(viewport);}
+function cancel(){points.clear();keys.clear();joyId=null;previousPinch=0;blocked=false;trial.setMove(0,0);ui.setJoystick(0,0,false);}
+hud.addEventListener('pointerdown',e=>{e.preventDefault();hud.setPointerCapture(e.pointerId);const button=ui.hit(e.clientX,e.clientY),p={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,kind:button?'button':'world',button,moved:false};if(!button&&joyId===null&&ui.isJoystick(p.x,p.y)){p.kind='joy';joyId=e.pointerId;const v=ui.joystickVector(p.x,p.y);trial.setMove(v.x,v.y);ui.setJoystick(v.x,v.y,true);}points.set(e.pointerId,p);});
+hud.addEventListener('pointermove',e=>{const p=points.get(e.pointerId);if(!p)return;e.preventDefault();if(Math.hypot(e.clientX-p.sx,e.clientY-p.sy)>8)p.moved=true;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;const free=[...points.values()].filter(v=>v.kind==='world');if(free.length>=2){const d=Math.hypot(free[0].x-free[1].x,free[0].y-free[1].y);if(previousPinch)trial.zoom(previousPinch/d);previousPinch=d;blocked=true;free.forEach(v=>v.moved=true);}else previousPinch=0;if(p.kind==='joy'){const v=ui.joystickVector(p.x,p.y);trial.setMove(v.x,v.y);ui.setJoystick(v.x,v.y,true);}else if(p.kind==='world'&&free.length===1&&!blocked)trial.orbit(-dx*.006,dy*.006);});
+function end(e){const p=points.get(e.pointerId);if(!p)return;if(p.kind==='joy'){joyId=null;trial.setMove(0,0);ui.setJoystick(0,0,false);}else if(!p.moved&&e.type!=='pointercancel'){if(p.kind==='button'&&ui.hit(e.clientX,e.clientY)===p.button)trial.action(p.button);else if(p.kind==='world'&&!blocked)trial.tap(e.clientX,e.clientY);}points.delete(e.pointerId);if(![...points.values()].some(v=>v.kind==='world')){blocked=false;previousPinch=0;}}
+hud.addEventListener('pointerup',end);hud.addEventListener('pointercancel',()=>{cancel();});
+hud.addEventListener('wheel',e=>{e.preventDefault();trial.zoom(Math.exp(e.deltaY*.001));},{passive:false});
+addEventListener('keydown',e=>{if(['w','a','s','d','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();keys.add(e.key);}});addEventListener('keyup',e=>keys.delete(e.key));
+addEventListener('blur',cancel);addEventListener('resize',()=>{cancel();resize();});addEventListener('pagehide',()=>trial.pause());document.addEventListener('visibilitychange',()=>{hidden=document.hidden;cancel();trial.pause();last=performance.now();});
+resize();function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!hidden){if(joyId===null){const x=Number(keys.has('d')||keys.has('ArrowRight'))-Number(keys.has('a')||keys.has('ArrowLeft')),y=Number(keys.has('s')||keys.has('ArrowDown'))-Number(keys.has('w')||keys.has('ArrowUp'));trial.setMove(x,y);}trial.update(dt);renderer.render(trial.scene,trial.camera);ui.draw(trial.snapshot());}requestAnimationFrame(frame);}requestAnimationFrame(frame);
+window.__cozyTrial={snapshot:()=>({...trial.snapshot(),ui:ui.snapshot(),stats:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles}})};

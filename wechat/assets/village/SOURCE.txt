@@ -10,3 +10,4 @@ content/gfx/buildings/settlers/residential/as_house1/idle/135/0.png
 content/gfx/buildings/settlers/residential/as_house2/idle/135/0.png
 content/gfx/buildings/citizens/residential/as_stonehouse0/idle/135/000.png
 content/gfx/terrain/trees/as_birch0/idle_full/135/0.png
+

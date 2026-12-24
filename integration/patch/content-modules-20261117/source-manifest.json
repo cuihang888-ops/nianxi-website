@@ -1,0 +1,46 @@
+{
+  "status": "review-only-not-loaded",
+  "sourceSha256": "96fd5749da8b0fc9ac48f77f3430074da0c7571cb2d73a6e07c8012e3b1fda93",
+  "files": [
+    {
+      "name": "content-manifest.js",
+      "bytes": 2482,
+      "sha256": "443d65f4606423aedbd29750438e9a2cb65748259e1b4557cc8eec007ebc6165"
+    },
+    {
+      "name": "content-regions.js",
+      "bytes": 9416,
+      "sha256": "93e7a2a4cf18505ec4ea15f29d8edb8f8917b8c33b1d8d78cc10966b9111a470"
+    },
+    {
+      "name": "content-terrain.js",
+      "bytes": 5471,
+      "sha256": "d036dd0b26c73aa9421acefc499019756913151576dcc4f7cbec4e3405163a82"
+    },
+    {
+      "name": "content-fauna.js",
+      "bytes": 12785,
+      "sha256": "c92444e71e84fed46a7067034146a8ad3310c3da005e80269f8f55644678270e"
+    },
+    {
+      "name": "content-items.js",
+      "bytes": 5525,
+      "sha256": "02ecbe3749434094d85e94bbbe453fb63ca74222a3a44787dd7da9929ffc8abe"
+    },
+    {
+      "name": "content-audio.js",
+      "bytes": 6837,
+      "sha256": "b59446983f99b230557ae385b8169367e2de1bc638cb0865f69a61f32f974ac0"
+    },
+    {
+      "name": "content-festival-flow.js",
+      "bytes": 4573,
+      "sha256": "26a99e5ef762145672493e3bd6801f5ccc679f2d0047f445c389c398d74721e2"
+    },
+    {
+      "name": "content-selftest.js",
+      "bytes": 6768,
+      "sha256": "97ffbed0415a8b60fc0a857d5c1e384d8911b4ee3fb612c3b75d3748271449c8"
+    }
+  ]
+}

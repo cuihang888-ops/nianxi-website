@@ -6,6 +6,8 @@ export const plotWidth=plot=>plot?.size??landMarket.legacySize;
 export const plotPurpose=plot=>plot?.purpose??'field';
 export const plotResaleValue=plot=>plot?.resale??landMarket.legacyResale;
 export const paddockCapacity=plot=>plotPurpose(plot)==='paddock'?landMarket.paddockCapacities[plotWidth(plot)]??0:0;
+const fencePrice=size=>4*size*landMarket.fencePerMeter;
+const resalePrice=paid=>Math.floor(paid*landMarket.resaleRate);
 
 export function plotsOverlap(first,second) {
   const combinedHalf=(plotWidth(first)+plotWidth(second))/2;
@@ -24,7 +26,18 @@ export function quoteYardLand(plot) {
   const marketDistance=Math.hypot(Math.max(0,west-x,x-east),Math.max(0,north-z,z-south));
   const avenuePremium=landMarket.avenuePremium*Math.max(0,1-avenueDistance/landMarket.avenueReach);
   const marketPremium=landMarket.marketPremium*Math.max(0,1-marketDistance/landMarket.marketReach);
-  const fenceCost=purpose==='paddock'?4*size*landMarket.fencePerMeter:0;
-  const price=Math.round(size*size*landMarket.basePerArea*(1+avenuePremium+marketPremium)+fenceCost);
-  return {price,resale:Math.floor(price*landMarket.resaleRate),capacity:paddockCapacity(plot)};
+  const fenceCost=purpose==='paddock'?fencePrice(size):0;
+  const basePrice=size*size*landMarket.basePerArea;
+  const avenuePrice=Math.round(basePrice*(1+avenuePremium));
+  const landPrice=Math.round(basePrice*(1+avenuePremium+marketPremium));
+  const price=landPrice+fenceCost;
+  return {price,landPrice,basePrice,avenueSurcharge:avenuePrice-basePrice,
+    marketSurcharge:landPrice-avenuePrice,fenceCost,resale:resalePrice(price),capacity:paddockCapacity(plot)};
+}
+
+export function quoteYardFence(plot) {
+  const size=plotWidth(plot);
+  const price=fencePrice(size);
+  const paid=(plot.price??landMarket.legacyPrice)+price;
+  return {size,price,paid,resale:resalePrice(paid),capacity:landMarket.paddockCapacities[size]};
 }

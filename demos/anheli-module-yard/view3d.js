@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {createHouseModel} from './house-model.js';
+import {houseChoices} from './houses.js';
 import {createVillager,createLamb} from './figures.js';
 import {createLivestockModel} from './livestock-models.js';
 import {createFields} from './field-models.js';
@@ -15,7 +16,6 @@ const ray=new THREE.Raycaster();
 const cursor=new THREE.Vector2();
 const point=new THREE.Vector3();
 const target=new THREE.Vector3();
-const floor=new THREE.Plane(new THREE.Vector3(0,1,0));
 const colorSpace=THREE.SRGBColorSpace;
 const fishingActive=cast=>cast?.phase==='waiting'||cast?.phase==='bite';
 
@@ -159,6 +159,25 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
   const woodland=createWoodland(garden,{createCanvas,survival});
   scene.add(woodland.group);
   const fields=createFields(scene,groundHeight,surveySurfaceHeight);
+  const lanternBox=new THREE.BoxGeometry();
+  const lanternFrame=new THREE.MeshStandardMaterial({color:'#674d3a',roughness:.92});
+  const lanternGlass=new THREE.MeshStandardMaterial({color:'#efce98',emissive:'#ffbd70',emissiveIntensity:0});
+  const homeLanterns=Array.from({length:2},()=>{
+    const lantern=new THREE.Group();
+    lantern.visible=false;
+    for(const [y,span,height,material] of [[-.19,.34,.10,lanternFrame],[.19,.34,.10,lanternFrame],[0,.25,.28,lanternGlass]]){
+      const mesh=new THREE.Mesh(lanternBox,material);
+      mesh.position.y=y;
+      mesh.scale.set(span,height,span);
+      lantern.add(mesh);
+    }
+    const light=new THREE.PointLight('#ffb561',0,7,2);
+    light.visible=false;
+    light.position.set(0,.14,.58);
+    lantern.add(light);
+    scene.add(lantern);
+    return {lantern,light};
+  });
   let visibleSeason;
   function updateSky(day) {
     if(day.season!==visibleSeason){
@@ -174,6 +193,13 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
     lights.sunlight.color.copy(before.sun).lerp(after.sun,blend);
     lights.ambient.intensity=THREE.MathUtils.lerp(before.fill,after.fill,blend);
     lights.sunlight.intensity=THREE.MathUtils.lerp(before.key,after.key,blend);
+    const lanternLevel=1-THREE.MathUtils.smoothstep(lights.sunlight.intensity,.70,1.92);
+    woodland.setLanternLevel(lanternLevel);
+    lanternGlass.emissiveIntensity=1.65*lanternLevel;
+    for(const {light} of homeLanterns){
+      light.visible=lanternLevel>.01;
+      light.intensity=20*lanternLevel;
+    }
   }
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,115);
   let shadowRegion='yard';
@@ -262,6 +288,7 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
   }
   function setHouse(id,site) {
     if(house) scene.remove(house);
+    placeHomeLantern(homeLanterns[0].lantern,id,site);
     if(id===null){
       house=null;
       houseBounds=null;
@@ -275,10 +302,18 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
   }
   function setOtherHouse(id,site){
     if(otherHouse)scene.remove(otherHouse);
+    placeHomeLantern(homeLanterns[1].lantern,id,site);
     otherHouse=id?houseModel(id).clone():null;
     if(otherHouse)placeHouse(otherHouse,site,otherSignAnchor);
     renderer.shadowMap.needsUpdate=true;
     return otherHouse?.userData.collision??[];
+  }
+  function placeHomeLantern(lantern,id,site){
+    lantern.visible=Boolean(id&&site.id?.startsWith('lake-'));
+    if(!lantern.visible)return;
+    const {door}=houseChoices.find(choice=>choice.id===id);
+    lantern.position.set(site.x+door.x+door.width/2+.32,
+      groundHeight(site.x,site.z)+door.y+door.height*.84,site.z+door.z+.15);
   }
   function placeHouse(model,site,sign){
     model.position.set(site.x,groundHeight(site.x,site.z),site.z);
@@ -395,13 +430,8 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
   function pickGround(x,y) {
     cursor.set(x/width*2-1,1-y/height*2);
     ray.setFromCamera(cursor,camera);
-    floor.constant=0;
-    if(!ray.ray.intersectPlane(floor,point)) return null;
-    for(let i=0;i<3;i++){
-      floor.constant=-groundHeight(point.x,point.z);
-      ray.ray.intersectPlane(floor,point);
-    }
-    return {x:point.x,z:point.z};
+    const [hit]=ray.intersectObjects(woodland.groundSurfaces,false);
+    return hit?{x:hit.point.x,z:hit.point.z}:null;
   }
 
   function hitSheep(x,y,width) {
@@ -593,7 +623,11 @@ export function createYardView(canvas,{garden,houseSite,animalIds,createCanvas=(
 
   return {
     resize,frame,project,pickGround,hitSheep,hitHorse,setHouse,setOtherHouse,setConstruction,setEstateVacant,setNames,houseCard,portrait,fields,markDestination,
-    dispose(){playerNameplate.dispose();homeNameplate.dispose();otherNameplate.dispose();woodland.disposeLakesideHomes();renderer.dispose();},
+    dispose(){
+      playerNameplate.dispose();homeNameplate.dispose();otherNameplate.dispose();
+      lanternBox.dispose();lanternFrame.dispose();lanternGlass.dispose();
+      woodland.disposeLakeside();renderer.dispose();
+    },
     setClaimedHomeSites:woodland.setClaimedHomeSites,
     setSurvey(value){survey=value;},
     getHouseBounds(){return houseBounds&&{min:houseBounds.min.toArray(),max:houseBounds.max.toArray()};},

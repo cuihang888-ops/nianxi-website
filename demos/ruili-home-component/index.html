@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>安和里 · 瑞丽小院试玩</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #22372a;
+      --muted: #516756;
+      --paper: #fffaf0f2;
+      --leaf: #365843;
+      --leaf-deep: #274332;
+      --line: #51634b32;
+      --soft: #edf0e3;
+      --shadow: 0 5px 24px #192b3029, 0 1px 2px #24332d16;
+      --edge: 24px;
+      --top: max(var(--edge), env(safe-area-inset-top));
+      --left: max(var(--edge), env(safe-area-inset-left));
+      --right: max(var(--edge), env(safe-area-inset-right));
+      --bottom: max(var(--edge), env(safe-area-inset-bottom));
+      font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      font-size: 14px;
+      color: var(--ink);
+      background: #a7b584;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { overscroll-behavior: none; }
+    [hidden] { display: none !important; }
+
+    #world {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #world:active { cursor: grabbing; }
+
+    button, select {
+      appearance: none;
+      color: inherit;
+      font: inherit;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button {
+      padding: 0 13px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button:hover { background: #edf0e3; }
+    button:disabled { opacity: .62; cursor: default; }
+    button:focus-visible, select:focus-visible, #world:focus-visible {
+      outline: 2px solid #b57c32;
+      outline-offset: 2px;
+    }
+
+    button.is-active, button[aria-pressed="true"], button[aria-current="true"] {
+      background: var(--leaf);
+      border-color: transparent;
+      color: #fffbf0;
+    }
+
+    .identity, .overview, .tools, .destinations, #notice, #action-button, .walk-pad, .key-guide {
+      position: fixed;
+      z-index: 1;
+    }
+
+    .identity {
+      top: var(--top);
+      left: var(--left);
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 12px 18px 12px 12px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      box-shadow: var(--shadow);
+      pointer-events: none;
+    }
+
+    .seal {
+      display: grid;
+      place-items: center;
+      width: 39px;
+      height: 39px;
+      flex: none;
+      border-radius: 12px;
+      background: var(--leaf);
+      color: #fffbf0;
+      font-family: "STSong", "Songti SC", "SimSun", serif;
+      font-weight: 700;
+      font-size: 22px;
+    }
+
+    .identity h1 {
+      margin: 0;
+      font-family: "STSong", "Songti SC", "SimSun", serif;
+      font-weight: 700;
+      font-size: 22px;
+      line-height: 1.12;
+      letter-spacing: .045em;
+      white-space: nowrap;
+    }
+
+    #hud-location {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.35;
+      white-space: nowrap;
+    }
+
+    .tools {
+      top: calc(var(--top) + 78px);
+      left: var(--left);
+      display: flex;
+      gap: 6px;
+    }
+
+    #return-to-map { white-space: nowrap; }
+
+    .tools button, .select-shell {
+      min-height: 40px;
+      border-radius: 11px;
+      box-shadow: var(--shadow);
+    }
+
+    .select-shell {
+      position: relative;
+      display: block;
+    }
+
+    .select-shell::after {
+      content: "";
+      position: absolute;
+      top: 15px;
+      right: 12px;
+      width: 6px;
+      height: 6px;
+      border-right: 1.5px solid var(--muted);
+      border-bottom: 1.5px solid var(--muted);
+      transform: rotate(45deg);
+      pointer-events: none;
+    }
+
+    #style-choice {
+      min-height: 40px;
+      padding: 0 29px 0 12px;
+      border-radius: 11px;
+      cursor: pointer;
+    }
+
+    .overview {
+      top: var(--top);
+      right: var(--right);
+      width: 178px;
+      overflow: hidden;
+      padding: 8px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      box-shadow: var(--shadow);
+    }
+
+    #map {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #dbe5c8;
+      border-radius: 9px;
+    }
+
+    .map-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 1px 0 3px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .zoom-controls { display: flex; gap: 4px; }
+    .zoom-controls button {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 8px;
+      background: var(--soft);
+      color: var(--leaf-deep);
+      font-size: 18px;
+    }
+
+    .zoom-controls button:hover { background: #e1e9d8; }
+
+    .destinations {
+      left: 50%;
+      bottom: var(--bottom);
+      transform: translateX(-50%);
+      display: flex;
+      gap: 3px;
+      padding: 4px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--paper);
+      box-shadow: var(--shadow);
+      white-space: nowrap;
+    }
+
+    .destinations button {
+      min-height: 38px;
+      padding: 0 15px;
+      border-radius: 9px;
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .destinations button:hover { background: var(--soft); }
+    .destinations button.is-active, .destinations button[aria-pressed="true"],
+    .destinations button[aria-current="true"] {
+      color: #fffbf0;
+      background: var(--leaf);
+    }
+
+    #action-button {
+      right: var(--right);
+      bottom: var(--bottom);
+      min-height: 46px;
+      padding: 0 17px;
+      border-radius: 13px;
+      background: var(--leaf);
+      border-color: #f5eed692;
+      color: #fffbf0;
+      box-shadow: var(--shadow);
+      white-space: nowrap;
+    }
+
+    #action-button:hover { background: var(--leaf-deep); }
+
+    #notice {
+      left: 50%;
+      bottom: calc(var(--bottom) + 62px);
+      transform: translateX(-50%);
+      max-width: calc(100% - 24px);
+      padding: 8px 14px;
+      border-radius: 11px;
+      background: #263d30ed;
+      color: #fff9eb;
+      box-shadow: var(--shadow);
+      pointer-events: none;
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    #notice:empty { display: none; }
+
+    .key-guide {
+      bottom: var(--bottom);
+      left: var(--left);
+      margin: 0;
+      padding: 7px 10px;
+      border-radius: 9px;
+      color: var(--ink);
+      background: #fffaf0e6;
+      font-size: 11px;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .walk-pad { display: none; }
+
+    @media (max-width: 720px), (pointer: coarse) {
+      .key-guide { display: none; }
+
+      .walk-pad {
+        left: var(--left);
+        bottom: calc(var(--bottom) + 54px);
+        display: grid;
+        grid-template-columns: repeat(3, 36px);
+        grid-template-rows: repeat(3, 36px);
+        gap: 3px;
+      }
+
+      .walk-pad button {
+        padding: 0;
+        border-radius: 10px;
+        box-shadow: 0 2px 8px #22372a22;
+        touch-action: none;
+        user-select: none;
+        font-size: 17px;
+        line-height: 1;
+      }
+
+      .walk-pad [data-move="up"] { grid-area: 1 / 2; }
+      .walk-pad [data-move="left"] { grid-area: 2 / 1; }
+      .walk-pad [data-move="right"] { grid-area: 2 / 3; }
+      .walk-pad [data-move="down"] { grid-area: 3 / 2; }
+      .walk-pad button:active { background: var(--leaf); color: #fff9eb; }
+      #action-button { bottom: calc(var(--bottom) + 54px); }
+      #notice { bottom: calc(var(--bottom) + 105px); }
+    }
+
+    @media (max-width: 600px) {
+      :root { --edge: 10px; }
+
+      .identity { gap: 8px; padding: 8px 11px 8px 8px; border-radius: 13px; }
+      .identity h1 { font-size: 18px; letter-spacing: 0; }
+      .seal { width: 32px; height: 32px; border-radius: 10px; font-size: 18px; }
+      #hud-location { margin-top: 3px; font-size: 11px; }
+
+      .tools { top: calc(var(--top) + 57px); gap: 4px; }
+      .tools button, .select-shell, #style-choice {
+        min-height: 36px;
+        border-radius: 9px;
+        font-size: 12px;
+      }
+      .tools button { padding: 0 9px; }
+      #return-to-map { position: absolute; top: calc(100% + 4px); left: 0; }
+      #style-choice { padding-left: 8px; padding-right: 23px; }
+      .select-shell::after { top: 13px; right: 10px; }
+
+      .overview { width: 122px; padding: 6px; border-radius: 12px; }
+      .map-footer { padding-top: 4px; font-size: 11px; }
+      .zoom-controls button { width: 24px; height: 26px; }
+
+      .destinations button { min-height: 36px; padding: 0 11px; font-size: 13px; }
+      #action-button { min-height: 42px; padding: 0 12px; font-size: 13px; }
+    }
+
+    @media (max-height: 450px) and (min-width: 601px) {
+      :root { --edge: 12px; }
+      .overview { width: 142px; }
+      .walk-pad { bottom: var(--bottom); }
+      #action-button { bottom: var(--bottom); }
+      #notice { bottom: calc(var(--bottom) + 55px); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="world" tabindex="0" aria-label="瑞丽小院，使用 WASD 或方向键行走"></canvas>
+
+  <header class="identity">
+    <span class="seal" aria-hidden="true">安</span>
+    <div>
+      <h1>安和里 · 瑞丽小院</h1>
+      <output id="hud-location">瑞丽 · 牧场东侧</output>
+    </div>
+  </header>
+
+  <div class="tools" role="group" aria-label="小院设置">
+    <label class="select-shell">
+      <select id="style-choice" aria-label="房屋样式">
+        <option value="dai_stilt">傣家竹楼</option>
+        <option value="lumber_cabin">林间木屋</option>
+        <option value="dai_compound">傣家合院</option>
+      </select>
+    </label>
+    <button type="button" id="time-toggle" aria-pressed="false">看黄昏</button>
+    <button type="button" id="return-to-map" hidden>回瑞丽地图</button>
+  </div>
+
+  <aside class="overview" aria-label="小地图和缩放">
+    <canvas id="map" width="162" height="91" aria-label="小院和绵绵牧场的小地图"></canvas>
+    <div class="map-footer">
+      <span>小地图</span>
+      <div class="zoom-controls">
+        <button type="button" id="zoom-out" aria-label="缩小">−</button>
+        <button type="button" id="zoom-in" aria-label="放大">+</button>
+      </div>
+    </div>
+  </aside>
+
+  <nav class="destinations" aria-label="场景视角">
+    <button type="button" id="focus-yard" aria-pressed="true">小院</button>
+    <button type="button" id="focus-home" aria-pressed="false">家门</button>
+    <button type="button" id="focus-pen" aria-pressed="false">羊圈</button>
+    <button type="button" id="focus-pasture" aria-pressed="false">绵绵牧场</button>
+  </nav>
+
+  <div class="walk-pad" role="group" aria-label="行走方向">
+    <button type="button" data-move="up" aria-label="向上走">↑</button>
+    <button type="button" data-move="left" aria-label="向左走">←</button>
+    <button type="button" data-move="right" aria-label="向右走">→</button>
+    <button type="button" data-move="down" aria-label="向下走">↓</button>
+  </div>
+
+  <button type="button" id="action-button" hidden>互动</button>
+  <output id="notice" aria-live="polite"></output>
+  <p class="key-guide">WASD 行走 · 拖动看四周 · 滚轮缩放</p>
+  <script src="./app.js"></script>
+</body>
+</html>
+

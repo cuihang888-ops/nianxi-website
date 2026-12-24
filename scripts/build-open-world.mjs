@@ -1,0 +1,13 @@
+import { build } from "esbuild";
+import { readFile, writeFile, mkdir, realpath } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+const root = await realpath(fileURLToPath(new URL("..", import.meta.url)));
+if (process.platform === "win32" && !/^D:/i.test(root)) throw new Error("Preview output must stay on D:");
+const destination = path.join(root, "demos", "open-world");
+await mkdir(destination, { recursive: true });
+const result = await build({ entryPoints: [path.join(root, "preview/open-world.js")], bundle: true, format: "iife", target: "es2017", write: false, sourcemap: false });
+const code = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
+const template = await readFile(path.join(root, "preview/open-world.html"), "utf8");
+await writeFile(path.join(destination, "index.html"), template.replace("<!-- GAME_SCRIPT -->", () => "<script>\n" + code + "\n</script>"));
+console.log("Open-world preview built: " + path.join(destination, "index.html"));

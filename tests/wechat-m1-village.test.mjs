@@ -77,17 +77,28 @@ test("nearestInteractable exposes plotId anchors and reserved state", () => {
 
 test("claiming a sample plot removes its layout-outline decor (one ring per sample plot)", () => {
   const world = ruiliWorld();
-  const countRings = () => {
-    let n = 0;
-    world.scene.traverse(o => { if (o.geometry?.type === "RingGeometry") n++; });
-    return n;
+  const sampleRings = Village.SAMPLE_PLOTS.map(plot => {
+    const origin = Village.toDamCoords(plot.origin);
+    const zone = plot.layout.animalZone;
+    return { id: plot.id, x: origin.x + zone.center.x, z: origin.z + zone.center.z, radius: zone.radius };
+  });
+  const layoutRingIds = () => {
+    const ids = [];
+    world.scene.traverse(o => {
+      if (o.geometry?.type !== "RingGeometry") return;
+      const position = o.getWorldPosition(o.position.clone());
+      const sample = sampleRings.find(ring => Math.abs(position.x - ring.x) < 1e-6
+        && Math.abs(position.z - ring.z) < 1e-6 && o.geometry.parameters.outerRadius === ring.radius);
+      if (sample) ids.push(sample.id);
+    });
+    return ids.sort();
   };
-  assert.equal(countRings(), Village.SAMPLE_PLOTS.length);
+  assert.deepEqual(layoutRingIds(), sampleRings.map(ring => ring.id).sort());
   world.markClaimed(0, 0);
   assert.equal(world.getPlots().find(p => p.id === "plot_ruili_river_0001_a").claimed, true);
-  assert.equal(countRings(), Village.SAMPLE_PLOTS.length - 1);
+  assert.deepEqual(layoutRingIds(), ["plot_ruili_river_0001_b"]);
   world.markClaimed(0, 1);
-  assert.equal(countRings(), 0);
+  assert.deepEqual(layoutRingIds(), []);
 });
 
 test("pagoda prayer site anchors derive from the contract PAGODA and the spot is standable", () => {
@@ -137,7 +148,13 @@ test("map features expose same-source bounds, plots, roads, landmarks and actual
   assert.equal(features.exits[0].to.x, Village.toDamCoords(Village.ROAD_APPROACH_WEST).x);
   assert.equal(features.exits[1].id, Village.TEMPLE_ID);
   assert.equal(features.exits[1].to.x, Village.toDamCoords(Village.TEMPLE_EXIT.milestone).x);
-  assert.equal(features.temple, undefined, "总佛寺只标方向，不能虚构本场景已有寺院");
+  // 纠偏样板（2026-11-15）：总佛寺已在瑞丽坝内建成（105,-25），features 如实给出寺院点；
+  // 此前 M1 阶段「只标方向、不得虚构」的断言随纠偏落位同步更新。
+  assert.equal(features.temple.id, "ruili-zongfosi");
+  assert.equal(features.temple.x, 105);
+  assert.equal(features.temple.z, -25);
+  assert.equal(features.pasture.x, -10);
+  assert.equal(features.pasture.z, 90);
 });
 
 test("minimap forward follows actual avatar or mount rotation and stays independent of camera orbit", () => {

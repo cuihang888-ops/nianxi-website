@@ -133,3 +133,12 @@ test('fishing can fund a seed with an empty wallet and grow it into operating ca
   market.sellCrops();
   assert.equal(time.reopen().coins,52-crops.rice.price+crops.rice.value*crops.rice.yield);
 });
+
+test('free porridge covers a small energy deficit without consuming valuable crops',()=>{
+  const time=setup({energy:94,crops:{rice:2},coins:0});
+  const market=time.reopen();
+  assert.match(market.eat(),/免费杂粮粥/);
+  assert.equal(market.energy,100);
+  assert.equal(market.crops.rice,2);
+  assert.equal(market.coins,0);
+});

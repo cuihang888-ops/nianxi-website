@@ -5,7 +5,7 @@ import {bounds,createCourtyard,houseSite} from './yard.js';
 import {fieldTerrainBlock,lakeArrival,onAvenue,pondBlocks,shoreApproach,shoreFishingSpot} from './woodland.js';
 import {createYardView} from './view3d.js';
 import {createLivestock,crops,cropStage,cropYieldForPlot,livestockPosition,livestockTypes,loanHorse,stableBlocks} from './livestock.js';
-import {plotSizes,plotWidth,plotPurpose,plotResaleValue,plotsOverlap,pointInPlot} from './yard-land.js';
+import {paddockCapacity,plotSizes,plotWidth,plotPurpose,plotResaleValue,plotsOverlap,pointInPlot} from './yard-land.js';
 import {homeSites,homeSiteById,houseFitsSite} from './yard-home-sites.js';
 import {paddockBlocks,paddockGate} from './land-models.js';
 import {openSegment,routeThroughYard} from './yard-navigation.js';
@@ -17,6 +17,7 @@ import {marketCenter,inMarket} from './ruili-street.js';
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const yardArrival={x:-2.95,z:3.4};
+const northBank={x:-15.6,z:-20.6};
 const directions=new Map([
   ['arrowup',[0,-1]],['w',[0,-1]],['arrowdown',[0,1]],['s',[0,1]],
   ['arrowleft',[-1,0]],['a',[-1,0]],['arrowright',[1,0]],['d',[1,0]],
@@ -213,10 +214,11 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     const sell=button('livestockSell','卖出 '+type.resale,()=>livestockTrade(()=>
       livestock.sell(species,player.mountedId,trading()?undefined:localPaddockId())));
     const feed=type.product?button('livestockFeed','买饲料 '+type.feedPrice,()=>marketTrade(()=>livestock.buyFeed(species))):null;
+    const feedPack=type.product?button('livestockFeedPack','饲料×3',()=>marketTrade(()=>livestock.buyFeed(species,3))):null;
     const care=type.product?button('livestockCare','喂养 / 收取',()=>nearPen()
       ?livestock.care(species,Date.now(),localPaddockId()):'请到围栏附近照料牲畜。'):null;
     inventory.append(row);
-    marketRows.set(species,{type,title,subtitle,buy,sell,feed,care});
+    marketRows.set(species,{type,title,subtitle,buy,sell,feed,feedPack,care});
   }
   function trading(){return openMarket&&inMarket(player.x,player.z);}
   function marketTrade(run){return trading()?run():'到瑞丽集市即可交易。';}
@@ -249,8 +251,9 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
       row.buy.disabled=!canTrade||livestock.coins<row.type.price||(trading()?livestock.animalSlotsAvailable:free)<=0;
       row.sell.disabled=!canTrade||!owned.some(animal=>animal.id!==player.mountedId);
       if(row.feed){
-        row.feed.hidden=!trading();
+        row.feed.hidden=row.feedPack.hidden=!trading();
         row.feed.disabled=!trading()||livestock.coins<row.type.feedPrice;
+        row.feedPack.disabled=!trading()||livestock.coins<row.type.feedPrice*3;
       }
       if(row.care){
         row.care.hidden=!atPen||!owned.length;
@@ -266,14 +269,16 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
   const actions=new Map([...document.querySelectorAll('[data-action]')].map(button=>[button.dataset.action,button]));
   const action=id=>actions.get(id);
   const housingPanel=get('housing-panel');
+  const housingTitles={home:'安家',site:'只买宅地',estate:'购买现房',house:'选地建房'};
   function setHousing(mode){
     if(housingMode!==mode)get('housing-result').textContent='';
     housingMode=mode;
     housingPanel.open=Boolean(mode);
     housingPanel.dataset.mode=mode;
     housingPanel.hidden=!mode&&!openMarket;
-    get('housing-title').textContent=mode==='site'?'宅基地':mode==='estate'?'买房':mode==='house'?'建房与升级':'住宅';
+    get('housing-title').textContent=housingTitles[mode]??'住宅';
     action('housing-close').hidden=!mode;
+    action('housing-back').hidden=!mode||mode==='home';
     if(mode)housingPanel.scrollIntoView({block:'nearest'});
   }
   const plotPicker=get('plot-picker'),cropPicker=get('crop-picker');
@@ -300,10 +305,20 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     const destination=action('market');
     const goingToMarket=publicRoute?.target===marketCenter;
     destination.textContent=goingToMarket?'取消前往':openMarket?'离开集市':near?'逛集市':'去集市';
+    const routeLabel=get('route-status');
+    const routeText=publicRoute?.name?'前往'+publicRoute.name+
+      ' · 约 '+Math.max(1,Math.ceil(publicRoute.waypoints.reduce(
+        (length,point,index)=>length+distance(point,publicRoute.waypoints[index-1]??player),0)/5)*5)+' 步':'';
+    if(routeLabel.textContent!==routeText)routeLabel.textContent=routeText;
+    routeLabel.hidden=!routeText;
+    action('route-cancel').hidden=!publicRoute?.name;
+    action('field-route').hidden=!livestock.plots.some(plot=>plotPurpose(plot)==='field');
     const homeRoute=action('home-route');
     const homeFront=homeSiteById(livestock.homeSiteId)?.front??yardArrival;
     const goingHome=publicRoute?.target===homeFront;
-    homeRoute.hidden=player.x<=18&&player.z>=-9&&!goingHome;
+    homeRoute.hidden=!goingHome&&(livestock.homesteadOwned
+      ?distance(player,homeFront)<6
+      :player.x<=18&&player.z>=-9);
     homeRoute.textContent=goingHome?'取消返回':'回家';
     storefront.open=openMarket;
     housingPanel.hidden=!housingMode&&!openMarket;
@@ -332,9 +347,9 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     const stage=cropStage(plot,now);
     const growth=plot?.crop?crops[plot.crop].seconds*(plot.fertilized?cropFertilizer.growthTimeMultiplier:1):0;
     const seconds=stage==='growing'?Math.ceil((plot.wateredAt+growth*1000-now)/1000):0;
-    const text=plot?plotLabels[stage]+(seconds?' · 约 '+seconds+' 秒成熟':''):'点「买地」购买田地。';
+    const text=plot?plotLabels[stage]+(seconds?' · 约 '+seconds+' 秒成熟':''):'在「安家」里点「买田」。';
     if(plotStatus.textContent!==text)plotStatus.textContent=text;
-    action('buy-seed').hidden=!trading();
+    action('buy-seed').hidden=action('buy-seed-pack').hidden=!trading();
     action('sow').hidden=trading()||surveying||!plot||stage!=='empty';
     action('sow').disabled=!livestock.seeds[cropPicker.value]||livestock.energy<4;
     action('irrigate').hidden=trading()||surveying||stage!=='dry';
@@ -351,6 +366,8 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     const crop=crops[cropPicker.value];
     action('buy-seed').textContent='买种子 '+crop.price+' 安币';
     action('buy-seed').disabled=!trading()||livestock.coins<crop.price;
+    action('buy-seed-pack').textContent='买3份 · '+crop.price*3+' 安币';
+    action('buy-seed-pack').disabled=!trading()||livestock.coins<crop.price*3;
     get('crop-price').textContent='种子 '+(livestock.seeds[cropPicker.value]??0)+' 份 · 浇水后 '+crop.seconds+' 秒 · 收成值 '+crop.value*cropYieldForPlot(plot,crop)+' 安币';
     showHousePrice(now);
   }
@@ -405,17 +422,27 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
   }
 
   function refreshLand(result=''){
-    get('land-survey').open=surveying;
-    get('land-survey').hidden=!surveying;
+    const panel=get('land-survey');
+    panel.open=surveying;
+    panel.hidden=!surveying;
+    panel.dataset.purpose=landPurpose;
     get('land-legend').textContent='绿可买 · 蓝已拥有 · 灰红不可买';
     const buy=action('buy-plot'),sell=action('sell-plot');
-    action('land-kind').textContent=landPurpose==='field'?'用途 · 田地':'用途 · 围栏';
+    const fence=action('build-fence'),paddockMode=landPurpose==='paddock';
+    const owned=selectedSpot?.owned?livestock.plots.find(plot=>plot.id===selectedSpot.id):null;
+    const enclosure=owned&&plotPurpose(owned)==='paddock';
+    const fenceQuote=paddockMode&&owned&&!enclosure?livestock.fenceQuote(owned.id):null;
+    const fenceSite=fenceQuote?.valid?owned:paddockMode&&selectedSpot?.valid?selectedSpot:null;
+    const onFenceLine=fenceSite&&paddockBlocks(player.x,player.z,fenceSite);
+    action('land-smaller').hidden=action('land-larger').hidden=Boolean(owned);
     action('land-smaller').disabled=landSize===plotSizes[0];
     action('land-larger').disabled=landSize===plotSizes.at(-1);
     buy.hidden=!surveying||!selectedSpot?.valid;
-    buy.disabled=buy.hidden||livestock.coins<selectedSpot.price;
-    buy.textContent=selectedSpot?.valid?'买入 '+selectedSpot.price+' 安币':'买地';
-    const owned=selectedSpot?.owned?livestock.plots.find(plot=>plot.id===selectedSpot.id):null;
+    buy.disabled=buy.hidden||Boolean(onFenceLine)||livestock.coins<selectedSpot.price;
+    buy.textContent=paddockMode?'买地建篱笆':'买下田地';
+    fence.hidden=!surveying||!fenceQuote;
+    fence.disabled=!fenceQuote?.valid||Boolean(onFenceLine)||livestock.coins<fenceQuote.price;
+    fence.textContent='补建篱笆';
     const occupied=owned&&livestock.animals.some(animal=>animal.paddockId===owned.id);
     const resale=owned?plotResaleValue(owned):0;
     sell.hidden=!surveying||!owned;
@@ -425,13 +452,20 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     if(surveying&&!selectedSpot&&!surveyCells.some(cell=>cell.state==='available')){
       quote=landSize+'×'+landSize+' · 附近没有可买地块，可缩小尺寸或沿大道找空地。';
     }
-    if(owned)quote=(plotPurpose(owned)==='paddock'?'自有围栏':'自有田地')+' '+plotWidth(owned)+'×'+plotWidth(owned)+
+    if(owned)quote=(enclosure?'自有围栏':'自有田地')+' '+plotWidth(owned)+'×'+plotWidth(owned)+
       (occupied?' · 围栏里还有牲畜':owned.crop?' · 收获后可出售':' · 回收 '+resale+' 安币');
-    else if(selectedSpot?.valid)quote=(recommended?'附近推荐 · ':'')+landSize+'×'+landSize+
-      ' · 买 '+selectedSpot.price+' / 回收 '+selectedSpot.resale+
+    if(fenceQuote)quote=fenceQuote.valid
+      ?'自有空田 · 篱笆 '+fenceQuote.price+' 安币 · 可养 '+fenceQuote.capacity+' 只'+
+        (livestock.coins<fenceQuote.price?' · 安币不足':'')
+      :fenceQuote.reason;
+    else if(enclosure)quote+=' · 可养 '+paddockCapacity(owned)+' 只';
+    if(!owned&&selectedSpot?.valid)quote=(recommended?'附近推荐 · ':'')+landSize+'×'+landSize+
+      (paddockMode?' · 地与篱笆 ':' · 地价 ')+selectedSpot.price+' / 回收 '+selectedSpot.resale+
       (landPurpose==='paddock'?' · '+selectedSpot.capacity+' 只':'')+
       (livestock.coins<selectedSpot.price?' · 安币不足':'');
-    else if(selectedSpot)quote=landSize+'×'+landSize+' · '+selectedSpot.reason;
+    else if(!owned&&selectedSpot)quote=landSize+'×'+landSize+' · '+selectedSpot.reason;
+    get('land-help').textContent=paddockMode?'点绿地买地建篱笆，或点蓝色空田补建。':'点绿色空地选田，调好尺寸后购买。';
+    if(onFenceLine)quote+=' · 请先离开篱笆边线';
     get('land-quote').textContent=result?result+' '+quote:quote;
     if(!surveying)return;
     if(owned)view.fields.select(owned,'owned');
@@ -480,8 +514,7 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
         .sort((a,b)=>distance(player,a)-distance(player,b))[0];
       if(candidate){selectedSpot=landSelection(candidate);recommended=true;}
     }else view.fields.hideSurvey();
-    action('land').setAttribute('aria-pressed',String(enabled));
-    action('land').textContent=enabled?'结束选地':'买地';
+    action('survey-close').hidden=!enabled;
     if(enabled)setHousing('');
     refreshLand();
     refreshFarm();
@@ -498,28 +531,44 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     updateMarket();
   }
   action('land').addEventListener('click',()=>{
-    survey(!surveying);
-    feedback(surveying?'点绿格选地，调好大小后确认。':'已退出选地。');
+    survey(true,'field');
   });
+  action('survey-close').addEventListener('click',()=>survey(false));
+  action('fence-land').addEventListener('click',()=>survey(true,'paddock'));
   action('pen-land').addEventListener('click',()=>survey(true,'paddock'));
-  function changeLand(size,purpose){
+  function changeLand(size){
     landSize=size;
-    landPurpose=purpose;
     recommended=false;
     if(selectedSpot&&!selectedSpot.owned)selectedSpot=landSelection(selectedSpot);
     refreshSurveyGrid();
     refreshLand();
   }
-  action('land-kind').addEventListener('click',()=>changeLand(landSize,landPurpose==='field'?'paddock':'field'));
-  action('land-smaller').addEventListener('click',()=>changeLand(plotSizes[plotSizes.indexOf(landSize)-1]??landSize,landPurpose));
-  action('land-larger').addEventListener('click',()=>changeLand(plotSizes[plotSizes.indexOf(landSize)+1]??landSize,landPurpose));
+  action('land-smaller').addEventListener('click',()=>changeLand(plotSizes[plotSizes.indexOf(landSize)-1]??landSize));
+  action('land-larger').addEventListener('click',()=>changeLand(plotSizes[plotSizes.indexOf(landSize)+1]??landSize));
   action('buy-plot').addEventListener('click',()=>{
     if(!surveying||!selectedSpot?.valid)return;
+    if(landPurpose==='paddock'&&paddockBlocks(player.x,player.z,selectedSpot))return;
     const before=livestock.plots.length;
     const result=livestock.buyPlot(selectedSpot,landReason);
     if(livestock.plots.length>before){
       selectedSpot={...livestock.plots.at(-1),owned:true};
       recommended=false;
+      surveyKey='';
+      refreshSurveyGrid();
+    }
+    refreshLand(result);
+    feedback(result);
+    updateMarket();
+  });
+  action('build-fence').addEventListener('click',()=>{
+    if(!surveying||landPurpose!=='paddock'||!selectedSpot?.owned)return;
+    if(paddockBlocks(player.x,player.z,selectedSpot))return;
+    const id=selectedSpot.id;
+    const result=livestock.buildFence(id);
+    const plot=livestock.plots.find(candidate=>candidate.id===id);
+    if(plot&&plotPurpose(plot)==='paddock'){
+      selectedSpot={...plot,owned:true};
+      if(selectedPlotId===id)selectPlot(null);
       surveyKey='';
       refreshSurveyGrid();
     }
@@ -538,6 +587,7 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
   action('fertilize').addEventListener('click',()=>workPlot(livestock.fertilizePlot));
   action('harvest').addEventListener('click',()=>workPlot(livestock.harvest));
   action('buy-seed').addEventListener('click',()=>changeFarm(()=>marketTrade(()=>livestock.buySeed(cropPicker.value))));
+  action('buy-seed-pack').addEventListener('click',()=>changeFarm(()=>marketTrade(()=>livestock.buySeed(cropPicker.value,3))));
   action('sell-crops').addEventListener('click',()=>changeFarm(()=>marketTrade(()=>livestock.sellCrops())));
   action('sell-goods').addEventListener('click',()=>changeFarm(()=>marketTrade(()=>livestock.sellGoods())));
   action('sell-plot').addEventListener('click',()=>{
@@ -563,6 +613,8 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     if(phase==='bite'&&!biteAnnounced)fishFeedback('鱼上钩了，可以收竿。');
     biteAnnounced=phase==='bite';
     const atLake=Boolean(fishingSpot||nearbyShore());
+    action('fish-log').hidden=trading()||surveying||!atLake;
+    get('fish-journal').hidden=action('fish-log').hidden;
     const text={idle:'抛竿',waiting:'等待鱼咬钩',bite:'鱼上钩了'}[phase];
     if(action('fishing').textContent!==text)action('fishing').textContent=text;
     action('fishing').hidden=trading()||surveying||!atLake||phase==='bite';
@@ -574,6 +626,12 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     action('time-of-day').textContent=day.period+' '+period;
     const basket=Object.keys(fishCatalog).filter(id=>livestock.fish[id]>0).map(id=>fishCatalog[id].name+' × '+livestock.fish[id]);
     get('fish-basket').textContent=basket.join(' · ')||'还没有鱼获';
+    const discovered=livestock.discoveredFish??[];
+    const collection=discovered.length
+      ?discovered.length+'/'+Object.keys(fishCatalog).length+' 种 · '+discovered.map(id=>fishCatalog[id].name).join('、')
+      :'钓到新鱼种会记在这里。';
+    const records=get('fish-discoveries');
+    if(records.textContent!==collection)records.textContent=collection;
     const quote=livestock.fishQuote(undefined,now);
     const sale=action('sell-fish');
     const caption=quote?.count?'卖出鱼获 · '+quote.value+' 安币':'卖出鱼获';
@@ -609,7 +667,9 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     const id=fishing.reel(Date.now());
     if(id){
       fishingSpot=null;
-      fishFeedback(livestock.catchFish(id));
+      const firstCatch=!livestock.discoveredFish?.includes(id);
+      const result=livestock.catchFish(id);
+      fishFeedback(firstCatch&&livestock.discoveredFish?.includes(id)?result+' 已记入鱼类手记。':result);
     }
     updateMarket();
     const now=Date.now();
@@ -625,12 +685,12 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
   action('season').addEventListener('click',()=>clock.nextSeason());
   action('time-of-day').addEventListener('click',()=>clock.nextPeriod(Date.now()));
 
-  function setMarket(open,mode=''){
+  function setMarket(open){
     openMarket=open;
     confirmEstate=false;
-    setHousing(mode);
+    setHousing('');
     if(open){
-      if(!mode)storefront.scrollIntoView({block:'nearest'});
+      storefront.scrollIntoView({block:'nearest'});
       message.textContent='到了瑞丽集市。';
     }
     updateMarket();
@@ -642,14 +702,20 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     if(inMarket(player.x,player.z))setMarket(storefront.open);
     else storefront.open=false;
   });
-  function goToPublicPlace(target,travelMessage,arrivalMessage,housing=''){
-    if(publicRoute?.target===target){clearPath();updateStorefront();return;}
+  function goToPublicPlace(target,travelMessage,arrivalMessage,name){
+    if(publicRoute?.target===target){
+      clearPath();
+      message.textContent='已停止前往'+(name??'目的地')+'。';
+      updateStorefront();
+      return;
+    }
     if(surveying)survey(false);
     leaveFishing();
     clearPath();
     const waypoints=routeThroughYard(player,target,bounds,blocked);
-    if(!waypoints.length){message.textContent='请先走到瑞丽大道上。';return;}
-    publicRoute={target,waypoints,arrivalMessage,housing};
+    if(!waypoints.length){message.textContent='暂时找不到可走的路，可以先挪到附近空地。';return;}
+    publicRoute={target,waypoints,arrivalMessage,name};
+    view.markDestination(target);
     message.textContent=travelMessage;
     updateStorefront();
   }
@@ -657,48 +723,60 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     if(openMarket){setMarket(false);return;}
     if(inMarket(player.x,player.z)){if(surveying)survey(false);setMarket(true);return;}
     setHousing('');
-    goToPublicPlace(marketCenter,'沿瑞丽大道前往集市。');
+    goToPublicPlace(marketCenter,'沿瑞丽大道前往集市。',undefined,'瑞丽集市');
   });
   action('home-route').addEventListener('click',()=>{
     if(openMarket)setMarket(false);
     const home=homeSiteById(livestock.homeSiteId)??homeSites[0];
-    goToPublicPlace(home.front,home.id==='yard'?'沿瑞丽大道回小院。':'沿环湖路回家。','到家了。');
+    goToPublicPlace(home.front,home.id==='yard'?'沿瑞丽大道回小院。':'沿环湖路回家。','到家了。','家');
   });
   action('lake-route').addEventListener('click',()=>{
     if(openMarket)setMarket(false);
-    goToPublicPlace(lakeArrival,'沿碎石路去湖边。','到了湖边，可以抛竿。');
+    goToPublicPlace(lakeArrival,'沿碎石路去湖边。','到了湖边，可以抛竿。','湖边');
+  });
+  action('north-bank-route').addEventListener('click',()=>{
+    if(openMarket)setMarket(false);
+    goToPublicPlace(northBank,'沿环湖路前往北岸。','到了北岸步道，可以赏湖或抛竿。','北岸步道');
+  });
+  action('field-route').addEventListener('click',()=>{
+    if(openMarket)setMarket(false);
+    const field=livestock.plots.filter(plot=>plotPurpose(plot)==='field')
+      .sort((a,b)=>distance(player,a)-distance(player,b))[0];
+    if(field){
+      selectPlot(field.id);
+      goToPublicPlace(field,'沿小路去田边。','到了田边。','我的田地');
+    }
+  });
+  action('route-cancel').addEventListener('click',()=>{
+    if(!publicRoute)return;
+    const name=publicRoute.name;
+    clearPath();
+    message.textContent='已停止前往'+(name??'目的地')+'。';
+    updateStorefront();
   });
   action('pen-route').addEventListener('click',()=>{
     if(openMarket)setMarket(false);
     const nearest=livestock.plots.filter(plot=>plotPurpose(plot)==='paddock')
       .sort((a,b)=>distance(player,a)-distance(player,b))[0];
     const entry=nearest?paddockGate(nearest):gate;
-    goToPublicPlace(nearest?{x:entry.x,z:entry.z+.48}:gate,
-      nearest?'去你的围栏。':'去公共羊圈。',nearest?'到了你的围栏。':'到了公共羊圈。');
+    const name=nearest?'自家围栏':'公共羊圈';
+    goToPublicPlace(nearest?{x:entry.x,z:entry.z+.48}:gate,'前往'+name+'。','到了'+name+'。',name);
   });
 
   function openHousing(mode){
     if(surveying)survey(false);
     leaveFishing();
     if(mode==='house'&&livestock.homesteadOwned)selectOwnedHomeSite();
-    if(publicRoute?.target!==marketCenter)clearPath();
-    if(openMarket||!inMarket(player.x,player.z)){
-      setHousing(mode);
-      showHousePrice();
-    }else setMarket(true,mode);
+    clearPath();
+    setHousing(mode);
+    showHousePrice();
   }
+  action('settle-home').addEventListener('click',()=>openHousing('home'));
   action('build-house').addEventListener('click',()=>openHousing('house'));
   action('shop-homes').addEventListener('click',()=>openHousing('estate'));
   action('home-sites').addEventListener('click',()=>openHousing('site'));
   action('housing-close').addEventListener('click',()=>setHousing(''));
-  action('housing-market').addEventListener('click',()=>{
-    const mode=housingMode;
-    if(!mode)return;
-    if(inMarket(player.x,player.z)){clearPath();setMarket(true,mode);return;}
-    setHousing('');
-    if(publicRoute?.target===marketCenter){publicRoute.housing=mode;return;}
-    goToPublicPlace(marketCenter,mode==='house'?'沿瑞丽大道去集市办理建房。':'沿瑞丽大道去集市看在售宅院。',null,mode);
-  });
+  action('housing-back').addEventListener('click',()=>openHousing('home'));
   action('buy-home-site').addEventListener('click',()=>{
     const result=livestock.buyHomestead(selectedHomeSiteId);
     get('housing-result').textContent=result;
@@ -719,7 +797,7 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     if(!lot)return;
     if(openMarket)setMarket(false);
     else setHousing('');
-    goToPublicPlace(lot.front,'正在前往'+lot.name+'。','已到'+lot.name+'，点「宅基地」查看。');
+    goToPublicPlace(lot.front,'正在前往'+lot.name+'。','已到'+lot.name+'。点宅地可查看。',lot.name);
   });
   action('rename-player').addEventListener('click',async()=>{
     if(naming||!requestName)return;
@@ -773,7 +851,7 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     get('field-options').hidden=!trading()&&(!plot||stage!=='empty');
     market.hidden=!atPen&&!trading();
     if(trading())market.open=true;
-    get('local-actions').hidden=['interact','livestock','mount','fishing','reel','sow','irrigate','fertilize','harvest'].every(id=>action(id).hidden);
+    get('local-actions').hidden=['interact','livestock','mount','fishing','reel','fish-log','sow','irrigate','fertilize','harvest'].every(id=>action(id).hidden);
   }
   let lastPen;
 
@@ -791,10 +869,10 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
       clearPath();
     }
     if(publicRoute){
-      const {target,waypoints,arrivalMessage,housing}=publicRoute;
+      const {target,waypoints,arrivalMessage}=publicRoute;
       if(distance(player,target)<.38){
         clearPath();
-        if(target===marketCenter)setMarket(true,housing);
+        if(target===marketCenter)setMarket(true);
         else if(arrivalMessage)message.textContent=arrivalMessage;
       }else{
         if(waypoints.length>1&&distance(player,waypoints[0])<.14&&
@@ -889,6 +967,7 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
       updateFishingControls(now,day);
       updateContext(now);
       refreshSurveyGrid();
+      if(surveying&&player.walking)refreshLand();
       nextFarmUpdate=now+260;
     }
     const otherPlots=livestock.otherPlots;
@@ -990,17 +1069,17 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     const sellSite=action('sell-home-site');
     sellSite.hidden=housingMode!=='site'||!siteQuote.owned||Boolean(house||construction);
     sellSite.textContent='卖出空宅地 · '+siteQuote.resale;
-    const marketButton=action('housing-market');
-    marketButton.hidden=!housingMode||housingMode==='site'||trading();
-    marketButton.textContent=housingMode==='estate'?'去集市看房':'去集市办理建房';
+    action('build-house').textContent=housingMode==='site'?'在这块地建房':house?'升级房屋':'选地建房';
+    action('build-house').disabled=housingMode==='site'&&!siteQuote.available&&!siteQuote.owned;
     const guide=get('housing-guide');
-    guide.textContent=housingMode==='site'?'可以先买宅地，再去集市选房型开工。':
+    guide.textContent=housingMode==='site'?'可先买宅地，也可选好房型一起付。':
       housingMode==='estate'
-      ?livestock.estateListing?'在售宅院包含宅地、院里的作物与牲畜。':'也可以点「建房」，查看新宅的报价。':
-      house?'选更高一级的房型，查看升级报价和工期。':'选一个房型，报价会列出宅地费和建造费。';
+      ?livestock.estateListing?'现房包含宅地、院里的作物与牲畜。':'':
+      housingMode==='house'?(house?'选更高一级的房型。':'选一块宅地和一个房型。'):'';
     const remaining=construction?Math.max(0,Math.ceil((construction.readyAt-now)/1000)):0;
+    const currentSite=homeSiteById(livestock.homeSiteId);
     const progress=construction?houseById.get(construction.id).name+'施工中 · '+remaining+' 秒'
-      : house?'当前入住 · '+house.name:'尚未建造住宅';
+      : house?currentSite.name+' · '+house.name:livestock.homesteadOwned?'已有'+currentSite.name+' · 可选房型开工':'尚未安家';
     const progressLabel=get('house-progress');
     if(progressLabel.textContent!==progress)progressLabel.textContent=progress;
     let text;
@@ -1008,18 +1087,17 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
       text=(isCurrent?'当前住宅':'已拥有')+' · 屋况 '+quote.condition+'%';
       if(quote.saleValue)text+=' · 集市估价 '+quote.saleValue+' 安币';
     }else{
-      text='建造 '+quote.price+' 安币 · 工期 '+quote.seconds+' 秒';
-      if(quote.structureCredit)text+=' · 已抵扣旧屋 '+quote.structureCredit+' 安币';
-      if(quote.landPrice)text+=' · 首次购宅地 '+quote.landPrice+' 安币 · 合计 '+quote.total+' 安币';
-      if(quote.usedPrice)text+=' · 现房屋况 '+quote.usedCondition+'%';
+      text='合计 '+quote.total+' 安币 · 工期 '+quote.seconds+' 秒';
+      if(quote.landPrice)text+=' · 宅地 '+quote.landPrice+' + 建造 '+quote.price;
+      if(quote.structureCredit)text+=' · 已抵扣旧屋 '+quote.structureCredit;
     }
     const priceLabel=get('house-price');
     if(quote.upgradeBlocked&&!isCurrent)text=quote.upgradeBlocked;
     else if(!canFit)text='这处宅地放不下此房型，请换一处宅地或选小一些的房型。';
     if(priceLabel.textContent!==text)priceLabel.textContent=text;
-    upgrade.hidden=!trading()||isCurrent||Boolean(construction);
+    upgrade.hidden=(housingMode!=='house'&&!trading())||isCurrent||Boolean(construction);
     upgrade.disabled=upgrade.hidden||!canFit||Boolean(quote.upgradeBlocked)||livestock.coins<quote.total;
-    upgrade.textContent=house?'开工升级':'开工建造';
+    upgrade.textContent=house?'确认升级':'确认开工';
     const estate=livestock.estateListing;
     sell.hidden=!trading()||!house||!livestock.houseQuote(house.id,now).canList;
     sell.disabled=sell.hidden;
@@ -1029,13 +1107,14 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     const listing=confirmEstate?livestock.listingQuote(now):null;
     get('estate-confirm').textContent=listing
       ?'挂牌价 '+listing.price+' 安币 · 含宅地、'+listing.plotCount+' 块田及田里作物、'+listing.animalCount+' 只牲畜。成交款计入城主账本。':'';
-    repair.hidden=!trading()||!isCurrent||!quote.repairCost;
-    repair.disabled=livestock.coins<quote.repairCost;
-    repair.textContent='维修 · '+quote.repairCost+' 安币';
+    const repairCost=house?livestock.houseQuote(house.id,now,livestock.homeSiteId).repairCost:0;
+    repair.hidden=!trading()||!repairCost;
+    repair.disabled=livestock.coins<repairCost;
+    repair.textContent='维修 · '+repairCost+' 安币';
     get('estate-summary').textContent=estate
       ?'闲置待售 · '+homeSiteById(estate.homeSiteId??'yard').name+' · '+houseById.get(estate.homeId).name+' · '+estate.plots.length+' 块田 · '+estate.animals.length+' 只牲畜 · '+estate.price+' 安币'
-      :livestock.cityEstate?.status==='occupied'?'宅院已有住户。':'集市暂无闲置宅院。';
-    buyUsed.hidden=!trading()||!estate;
+      :livestock.cityEstate?.status==='occupied'?'宅院已有住户。':'暂无现房挂牌，可选地建房。';
+    buyUsed.hidden=(housingMode!=='estate'&&!trading())||!estate;
     buyUsed.disabled=buyUsed.hidden||!livestock.canBuyEstate||livestock.coins<estate?.price;
     buyUsed.textContent=estate?'买下宅院 · '+estate.price+' 安币':'购买闲置宅院';
   }
@@ -1109,7 +1188,7 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
   }
 
   function acquireHouse(acquire){
-    if(!trading())return;
+    if(housingMode!=='house'&&!trading())return;
     const anchor=anchorOnSite(quotedHouse,selectedHomeSiteId);
     if([...livestock.plots,...livestock.otherPlots].some(plot=>overlaps(plot,anchor.x,anchor.z,quotedHouse.width+.34,quotedHouse.depth+.34))){
       const result='这间住宅的占地和已有田地重叠。';
@@ -1126,7 +1205,7 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
   }
   action('house-upgrade').addEventListener('click',()=>acquireHouse(livestock.buyHome));
   action('buy-used-house').addEventListener('click',()=>{
-    if(!trading()||!livestock.estateListing)return;
+    if((housingMode!=='estate'&&!trading())||!livestock.estateListing)return;
     const result=livestock.buyEstate(livestock.estateListing.id);
     selectOwnedHomeSite();
     get('housing-result').textContent=result;
@@ -1150,7 +1229,7 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
   });
   action('house-cancel-sale').addEventListener('click',()=>{confirmEstate=false;showHousePrice();});
   action('house-repair').addEventListener('click',()=>{
-    const result=marketTrade(()=>livestock.repairHome(quotedHouse.id));
+    const result=marketTrade(()=>livestock.repairHome(house?.id));
     feedback(result);
     updateMarket();
   });
@@ -1244,7 +1323,12 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     if(pondBlocks(target.x,target.z)){
       target=shoreApproach(target.x,target.z,blocked);
       if(!target){
-        message.textContent='走到湖岸，抛竿按钮就会出现。';
+        message.textContent='这里是深水。点岸边的路，或从「去逛逛」前往北岸。';
+        return;
+      }
+      if(distance(player,target)<.38){
+        view.markDestination(target);
+        message.textContent='你已经在这侧湖岸。点沿湖小路可继续走。';
         return;
       }
     }
@@ -1254,13 +1338,13 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     }
     if(inMarket(target.x,target.z)&&!openMarket){
       if(inMarket(player.x,player.z))setMarket(true);
-      else {goToPublicPlace(marketCenter,'沿瑞丽大道前往集市。');return;}
+      else {goToPublicPlace(marketCenter,'沿瑞丽大道前往集市。',undefined,'瑞丽集市');return;}
     }
     const waypoints=routeThroughYard(player,target,bounds,blocked);
     if(waypoints.length){
       publicRoute={target,waypoints};
       view.markDestination(target);
-    }
+    }else message.textContent='这里暂时走不到，点附近的空地或小路试试。';
   }
 
   function pointerDown(event){
@@ -1302,6 +1386,11 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
     else if(!event.repeat&&key==='r'&&!rideButton.hidden)ride();
   }
   function keyUp(event){keys.delete(event.key.toLowerCase());}
+  action('fish-log').addEventListener('click',()=>{
+    const journal=get('fish-journal');
+    journal.open=!journal.open;
+    if(journal.open)journal.scrollIntoView({block:'nearest'});
+  });
   function setMovement(x,y){
     if(!Number.isFinite(x)||!Number.isFinite(y))return;
     if(naming)return;
@@ -1346,6 +1435,7 @@ export function createYardApp({document,canvas,createCanvas:makeCanvas,createOpt
       economy:{...livestock.snapshot(),selectedSpot:selectedSpot&&{...selectedSpot},selectedPlotId},
       survey:{open:surveying,purpose:landPurpose,size:landSize,quote:selectedSpot&&{...selectedSpot},cells:surveying?surveyCells:[]},
       market:{open:openMarket,near:inMarket(player.x,player.z),approaching:publicRoute?.target===marketCenter,center:marketCenter},
+      route:publicRoute?.name?{name:publicRoute.name,target:publicRoute.target}:null,
       clock:clock.read(Date.now()),
       fishing:{...fishState(Date.now()),availableSpot:nearbyShore(),arrival:lakeArrival,approaching:publicRoute?.target===lakeArrival},
       context:{kind:get('yard-context').dataset.kind,plotId:nearbyPlot()?.id??null,fishBasket:livestock.fishBasket},

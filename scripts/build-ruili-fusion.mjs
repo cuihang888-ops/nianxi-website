@@ -1,0 +1,11 @@
+import { build } from 'esbuild';
+import { readFile,writeFile,mkdir,realpath } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+const root=await realpath(fileURLToPath(new URL('..',import.meta.url)));
+if(process.platform==='win32'&&!/^D:/i.test(root))throw new Error('Preview must stay on D:');
+const out=path.join(root,'demos/ruili-fusion');await mkdir(out,{recursive:true});
+const result=await build({entryPoints:[path.join(root,'preview/ruili-fusion.js')],bundle:true,format:'iife',target:'es2020',write:false});
+const template=await readFile(path.join(root,'preview/ruili-fusion.html'),'utf8');
+await writeFile(path.join(out,'index.html'),template.replace('<!-- FUSION_SCRIPT -->',()=>'<script>\n'+result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')+'\n</script>'));
+console.log('Built '+out);

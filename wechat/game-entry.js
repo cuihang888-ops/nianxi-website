@@ -103,7 +103,7 @@ export function createGame(context) {
       const created = index === 0 ? sceneModule.createAnheliScene(THREE)
         : index === 1 ? pastureModule.createPastureScene(THREE, events)
           : index === 2 ? mangshiModule.createMangshiScene(THREE)
-            : index === 3 ? ruiliModule.createRuiliScene(THREE, damWorldModule)
+            : index === 3 ? ruiliModule.createRuiliScene(THREE, damWorldModule, { createCanvas: context.createOverlayCanvas })
               : index === 4 ? yingjiangModule.createYingjiangScene(THREE, damWorldModule)
                 : index === 5 ? longchuanModule.createLongchuanScene(THREE, damWorldModule) : liangheModule.createLiangheScene(THREE, damWorldModule);
       worlds.set(index, created);

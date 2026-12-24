@@ -502,6 +502,68 @@ function addLakesideRoad(group,random){
   batches(group,new THREE.DodecahedronGeometry(1,0),standard({flatShading:true}),stones);
 }
 
+function addLakesideLanterns(group){
+  const posts=[],frames=[],panes=[],positions=[],colors=[],indices=[];
+  const glow=new THREE.Color('#ffb45c');
+  const ringSteps=16,radii=[0,.32,.65,1],alpha=[.32,.23,.09,0];
+  for(const index of [2,4,6,7,9,11,13,15]){
+    const [roadX,roadZ]=farBankTrail[index];
+    const [beforeX,beforeZ]=farBankTrail[index-1];
+    const [afterX,afterZ]=farBankTrail[index+1];
+    const length=Math.hypot(afterX-beforeX,afterZ-beforeZ);
+    const x=roadX+(afterZ-beforeZ)/length*1.48;
+    const z=roadZ-(afterX-beforeX)/length*1.48;
+    const y=groundHeight(x,z);
+    posts.push([x,y+.81,z,.126,1.62,.126,0,'#80604a']);
+    for(const height of [1.60,1.99])frames.push([x,y+height,z,.36,.12,.36,.12,'#654b3d']);
+    panes.push([x,y+1.80,z,.25,.31,.25,.12,'#fff1c3']);
+
+    // Follow the uneven road surface with a single batched glow mesh.
+    const start=positions.length/3;
+    for(const [ring,radius] of radii.entries()){
+      for(let step=0;step<ringSteps;step++){
+        const angle=step/ringSteps*TAU;
+        const px=x+Math.cos(angle)*radius*3.55,pz=z+Math.sin(angle)*radius*3.55;
+        positions.push(px,groundHeight(px,pz)+.074,pz);
+        colors.push(glow.r,glow.g,glow.b,alpha[ring]);
+        if(!ring)continue;
+        const inner=start+(ring-1)*ringSteps,outer=inner+ringSteps,next=(step+1)%ringSteps;
+        indices.push(inner+step,outer+next,outer+step,inner+step,inner+next,outer+next);
+      }
+    }
+  }
+  const box=new THREE.BoxGeometry();
+  const postsMaterial=standard();
+  const paneMaterial=standard({emissive:'#ffbd70',emissiveIntensity:0});
+  const wood=batches(group,box,postsMaterial,[...posts,...frames]);
+  const glass=batches(group,box,paneMaterial,panes);
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
+  geometry.setIndex(indices);
+  const glowMaterial=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
+    blending:THREE.AdditiveBlending,toneMapped:false});
+  const groundGlow=new THREE.Mesh(geometry,glowMaterial);
+  groundGlow.visible=false;
+  group.add(groundGlow);
+  return {
+    setLevel(level){
+      groundGlow.visible=level>.01;
+      glowMaterial.opacity=level;
+      paneMaterial.emissiveIntensity=level*1.6;
+    },
+    dispose(){
+      wood.dispose();
+      glass.dispose();
+      box.dispose();
+      postsMaterial.dispose();
+      paneMaterial.dispose();
+      geometry.dispose();
+      glowMaterial.dispose();
+    },
+  };
+}
+
 function addLakesideHomes(group,createCanvas){
   const stoneGeometry=new THREE.BoxGeometry();
   const stoneMaterial=standard({color:'#9d957a'});
@@ -628,6 +690,7 @@ export function createWoodland(garden,{createCanvas=()=>document.createElement('
   addRuiliStreet({group,groundHeight,avenueZ,random:randomSource(38265),standard,batches,createCanvas});
   addStoneWalk(group,random);
   addLakesideRoad(group,randomSource(4574));
+  const lakesideLanterns=addLakesideLanterns(group);
   addLakeBank({group,random:randomSource(4515),standard,batches,groundHeight,shorePoint,pathGap:trailGap,waterLevel:lake.level});
   addWaterlineStones(group,randomSource(4526));
   addAvenueMarker(group,groundHeight,createCanvas);
@@ -706,6 +769,7 @@ export function createWoodland(garden,{createCanvas=()=>document.createElement('
     return true;
   }
   setSeason('spring');
-  return {group,water,animateLake:waterSurface.animate,setMeadowPlots:meadow.setMeadowPlots,
-    setSeason,setClaimedHomeSites:lakesideHomes.setClaimedHomeSites,disposeLakesideHomes:lakesideHomes.dispose};
+  return {group,groundSurfaces:[terrain.mesh,waterSurface.surface],water,animateLake:waterSurface.animate,setMeadowPlots:meadow.setMeadowPlots,
+    setSeason,setClaimedHomeSites:lakesideHomes.setClaimedHomeSites,setLanternLevel:lakesideLanterns.setLevel,
+    disposeLakeside(){lakesideLanterns.dispose();lakesideHomes.dispose();}};
 }

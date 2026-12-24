@@ -4,7 +4,7 @@ import {
   createLivestock,crops,cropYieldForPlot,homeBuildSeconds,homesteadPrice,livestockPosition,livestockTypes,
   plotPrice,plotResale,survivalHomePrices,
 } from '../demos/anheli-module-yard/livestock.js';
-import {gameDayMilliseconds} from '../demos/anheli-module-yard/yard-clock.js';
+import {cityHomeWearMilliseconds} from '../demos/anheli-module-yard/economy-config.js';
 import {pointInPlot,plotResaleValue,plotWidth} from '../demos/anheli-module-yard/yard-land.js';
 import {homeSites} from '../demos/anheli-module-yard/yard-home-sites.js';
 
@@ -25,7 +25,10 @@ function fixture(){
   function open(options={}){
     return createLivestock(storage,{survival:true,cityMarket:true,clock:()=>now,...options});
   }
-  return {open,storage,advance(ms){now+=ms;},get now(){return now;},failWrites(){writeError=true;}};
+  return {
+    open,storage,advance(ms){now+=ms;},get now(){return now;},
+    failWrites(){writeError=true;},resumeWrites(){writeError=false;},
+  };
 }
 
 function build(economy,time,id='simple_shed'){
@@ -215,7 +218,7 @@ test('listing freezes ownership while crops and animals remain ready for the nex
   const buyerBalance=economy.coins;
   assert.equal(economy.animals[0].slot,1);
   assert.equal(economy.plots[0].id,2);
-  time.advance(3*gameDayMilliseconds);
+  time.advance(cityHomeWearMilliseconds);
   economy.buyEstate(listingId,time.now);
   assert.equal(economy.estateListing,null);
   assert.equal(economy.homeId,'simple_shed');
@@ -282,6 +285,97 @@ test('city planting and feeding consume purchased supplies and produce is sold a
   economy.sellGoods();
   assert.equal(economy.coins,afterFeed+livestockTypes.sheep.value);
   assert.equal(time.open().goods.sheep,0);
+});
+
+test('buying several seeds or feeds charges the unit price once per item and saves atomically',()=>{
+  const time=fixture();
+  const economy=time.open();
+  assert.match(economy.buySeed('rice',5),/买入5 份/);
+  assert.match(economy.buyFeed('chicken',6),/买入6 份/);
+  const balance=10000-5*crops.rice.price-6*livestockTypes.chicken.feedPrice;
+  assert.equal(economy.coins,balance);
+  assert.equal(time.open().seeds.rice,5);
+  assert.equal(time.open().feed.chicken,6);
+  for(const invalid of [0,-1,1.5,13,Infinity,'3']){
+    assert.match(economy.buySeed('corn',invalid),/1 至 12/);
+  }
+  time.failWrites();
+  assert.match(economy.buyFeed('chicken',3),/无法保存/);
+  assert.equal(economy.coins,balance);
+  assert.equal(economy.feed.chicken,6);
+  assert.equal(time.open().seeds.corn,0);
+});
+
+test('fish discoveries migrate from the basket, survive a sale, and belong to the resident who caught them',()=>{
+  const time=fixture();
+  const legacy=time.open({cityMarket:false});
+  legacy.catchFish('carp');
+  const oldProfile=JSON.parse(time.storage.getItem(legacyKey));
+  delete oldProfile.discoveredFish;
+  time.storage.setItem(legacyKey,JSON.stringify(oldProfile));
+
+  let economy=time.open();
+  assert.deepEqual(economy.discoveredFish,['carp']);
+  economy.catchFish('carp');
+  economy.catchFish('mandarin');
+  economy.discoveredFish.pop();
+  economy.sellFish();
+  economy=time.open();
+  assert.equal(economy.fishBasket.count,0);
+  assert.deepEqual(economy.discoveredFish,['carp','mandarin']);
+  economy.switchResident('buyer');
+  assert.deepEqual(economy.discoveredFish,[]);
+  economy.catchFish('crucian');
+  assert.deepEqual(time.open().discoveredFish,['crucian']);
+  economy.switchResident('resident');
+  assert.deepEqual(economy.discoveredFish,['carp','mandarin']);
+});
+
+test('city housing depreciates once per real day and repair preserves the balance ledger',()=>{
+  const time=fixture();
+  const economy=time.open();
+  build(economy,time,'grand_estate');
+  const balance=economy.coins;
+  time.advance(cityHomeWearMilliseconds-1);
+  assert.equal(time.open().houseQuote('grand_estate').condition,100);
+  time.advance(1);
+  const next=time.open();
+  const quoted=next.houseQuote('grand_estate');
+  assert.equal(quoted.condition,99);
+  assert.equal(quoted.repairCost,36);
+  assert.equal(next.coins,balance);
+  next.repairHome();
+  assert.equal(next.houseQuote('grand_estate').condition,100);
+  assert.equal(next.coins,balance-36);
+  assert.equal(next.cityRevenue,0);
+  time.advance(100*cityHomeWearMilliseconds);
+  assert.equal(time.open().houseQuote('grand_estate').condition,50);
+});
+
+test('spending relief on a paddock cannot claim it again after reload',()=>{
+  const time=fixture();
+  time.storage.setItem(legacyKey,JSON.stringify({coins:0,nextId:1,nextPlotId:1,animals:[],plots:[]}));
+  let economy=time.open();
+  assert.equal(economy.marketHelpAmount,plotPrice+crops.rice.price);
+  time.failWrites();
+  assert.match(economy.marketHelp(),/无法保存/);
+  assert.equal(economy.coins,0);
+  assert.equal(economy.marketHelpAmount,plotPrice+crops.rice.price);
+  time.resumeWrites();
+  assert.match(economy.marketHelp(),/领到/);
+  const point={x:10,z:-30,size:2,purpose:'paddock'};
+  const {price,resale}=economy.landQuote(point);
+  economy.buyPlot(point);
+  economy=time.open();
+  assert.equal(economy.marketHelpAmount,0);
+  assert.match(economy.marketHelp(),/已领过/);
+  economy.sellPlot(economy.plots[0].id);
+  assert.equal(economy.coins,plotPrice+crops.rice.price-price+resale);
+  assert.equal(economy.marketHelpAmount,0);
+  assert.match(economy.catchFish('crucian'),/钓到/);
+  const catchValue=economy.fishQuote().value;
+  assert.match(economy.sellFish(),/卖出/);
+  assert.equal(time.open().coins,plotPrice+crops.rice.price-price+resale+catchValue);
 });
 
 test('an unreadable city record cannot overwrite the last persisted city save',()=>{
@@ -379,6 +473,78 @@ test('private paddocks store their animals, respect their own capacity and trans
   assert.equal(economy.paddockSlotsAvailable(paddock.id),1);
   assert.match(economy.sellPlot(paddock.id),/已卖出围栏/);
   assert.deepEqual(time.open().plots,[]);
+});
+
+test('an owned field can be fenced for the same price as buying land and fence together',()=>{
+  const time=fixture();
+  let economy=time.open();
+  build(economy,time);
+  const point={x:4,z:8,size:4};
+  const builtQuote=economy.landQuote({...point,purpose:'paddock'});
+  economy.buyPlot(point);
+  const field=economy.plots[0];
+  const balance=economy.coins;
+  const quote=economy.fenceQuote(field.id);
+  assert.equal(quote.valid,true);
+  assert.equal(field.price+quote.price,builtQuote.price);
+  assert.equal(quote.resale,builtQuote.resale);
+  assert.equal(quote.capacity,builtQuote.capacity);
+
+  assert.match(economy.buildFence(field.id),/已建好篱笆/);
+  const paddock={...field,purpose:'paddock',price:builtQuote.price,resale:builtQuote.resale};
+  assert.deepEqual(economy.plots,[paddock]);
+  assert.equal(economy.coins,balance-quote.price);
+  assert.match(economy.buildFence(field.id),/已经有篱笆/);
+  assert.equal(economy.coins,balance-quote.price);
+
+  economy=time.open();
+  economy.buy('duck',field.id);
+  assert.equal(economy.animals[0].paddockId,field.id);
+  assert.equal(economy.listingQuote().land,homesteadPrice+builtQuote.resale);
+  economy.listEstate();
+  economy.switchResident('buyer');
+  assert.match(economy.buildFence(field.id),/自有空田/);
+  assert.match(economy.buyEstate(economy.estateListing.id),/已买下整院/);
+  economy=time.open();
+  assert.deepEqual(economy.plots,[paddock]);
+  assert.equal(economy.animals[0].paddockId,field.id);
+  assert.equal(economy.paddockSlotsAvailable(field.id),3);
+});
+
+test('fencing waits for harvest and retains legacy terms when storage rejects the change',()=>{
+  const time=fixture();
+  const legacy=time.open({cityMarket:false});
+  legacy.buyPlot({x:4,z:8});
+  const id=legacy.plots[0].id;
+  assert.match(legacy.buildFence(id),/自有空田/);
+  const economy=time.open();
+  economy.buySeed('rice');
+  economy.plant(id,'rice',time.now);
+  const planted=economy.snapshot();
+  assert.equal(economy.fenceQuote(id).valid,false);
+  assert.match(economy.buildFence(id),/收获后/);
+  assert.deepEqual(economy.snapshot(),planted);
+
+  economy.waterPlot(id,time.now);
+  time.advance(crops.rice.seconds*1000);
+  economy.harvest(id,time.now);
+  const quote=economy.fenceQuote(id);
+  assert.equal(quote.size,3);
+  assert.equal(quote.paid,plotPrice+quote.price);
+  assert.equal(quote.resale,plotResale+quote.price*.75);
+  const stale=time.open();
+
+  const before=economy.snapshot();
+  time.failWrites();
+  assert.match(economy.buildFence(id),/无法保存/);
+  assert.deepEqual(economy.snapshot(),before);
+  assert.deepEqual(time.open().snapshot(),before);
+  time.resumeWrites();
+  assert.match(economy.buildFence(id),/已建好篱笆/);
+  assert.equal(economy.coins,before.coins-quote.price);
+  assert.equal(economy.plots[0].resale,quote.resale);
+  assert.match(stale.buildFence(id),/存档已更新/);
+  assert.deepEqual(stale.snapshot(),before);
 });
 
 test('a stale parcel quote or failed write cannot change the ownership or the account',()=>{

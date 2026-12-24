@@ -81,11 +81,12 @@
     #farm-plot-state,#farm-inventory,#farm-feedback,#house-price{margin:7px 0 0;font-size:.76rem;color:var(--quiet);overflow-wrap:anywhere}
     #crop-price{color:var(--quiet);font-size:.72rem}
     #house-price{display:block;margin-bottom:6px}
-    #housing-panel[data-mode="estate"] :is(.building-options,.site-picker),
-    #housing-panel[data-mode="site"] :is(.building-options,.estate-options),
+    #housing-panel[data-mode="estate"] :is(.building-options,.site-picker,.home-options),
+    #housing-panel[data-mode="site"] :is(.building-options,.estate-options,.only-home),
+    #housing-panel[data-mode="home"] :is(.building-options,.estate-options,.site-picker),
     #housing-panel:not([data-mode="site"]) .site-options,
-    #housing-panel[data-mode="house"] .estate-options{display:none}
-    #housing-panel:not([data-mode="estate"]) [data-action="housing-close"]{margin-left:0}
+    #housing-panel[data-mode="house"] :is(.estate-options,.home-options),
+    #housing-panel[data-mode=""] .home-options{display:none}
     #housing-guide,#housing-result{font-size:.78rem;color:var(--quiet);margin:5px 0}
     #market-status,#estate-summary,#estate-confirm,#city-receipts,#player-role,#goods-basket{font-size:.78rem;color:var(--quiet);margin:5px 0;overflow-wrap:anywhere}
     #city-market{padding:10px 11px;border:1px solid var(--rim);border-radius:11px;background:#f0eddb}
@@ -143,29 +144,31 @@
           <button data-action="season" title="切换季节预览">春</button>
           <button data-action="time-of-day" title="切换时段预览">白天</button>
         </div>
-        <output id="message" aria-live="polite">点「买地」选空地，或点「建房」看房型。</output>
+        <output id="message" aria-live="polite">点「安家」选地建房，或点「圈地」建篱笆。</output>
         <div id="yard-stick" class="yard-stick" aria-hidden="true"></div>
       </div>
       <div class="commands">
-        <button class="action" data-action="land" aria-pressed="false">买地</button>
-        <button class="action" data-action="build-house">建房</button>
-        <button class="action" data-action="shop-homes">买房</button>
-        <button class="action" data-action="home-sites">宅基地</button>
+        <button class="action" data-action="settle-home">安家</button>
+        <button class="action" data-action="fence-land">圈地</button>
         <button class="quiet" data-action="rename-player">改名字</button>
         <button class="action" data-action="market">去集市</button>
         <button class="action" data-action="home-route" hidden>回小院</button>
+        <button class="quiet" data-action="route-cancel" hidden>停止前往</button>
+        <span id="route-status" hidden></span>
       </div>
       <p id="yard-context" hidden></p>
       <section id="land-survey" class="commands" aria-label="选地与报价" hidden>
         <div>
           <p id="land-legend"></p>
           <p id="land-quote" aria-live="polite"></p>
+          <p id="land-help"></p>
         </div>
-        <button class="action" data-action="land-kind">用途 · 田地</button>
         <button class="quiet" data-action="land-smaller">缩小</button>
         <button class="quiet" data-action="land-larger">放大</button>
-        <button class="action" data-action="buy-plot" hidden disabled>买地</button>
+        <button class="action" data-action="buy-plot" hidden disabled>买下田地</button>
+        <button class="action" data-action="build-fence" hidden>补建篱笆</button>
         <button class="quiet" data-action="sell-plot" hidden disabled>卖出</button>
+        <button class="quiet" data-action="survey-close" hidden>结束选地</button>
       </section>
       <div class="commands" id="local-actions" hidden>
         <button class="action" data-action="interact" hidden>摸摸小羊</button>
@@ -173,6 +176,7 @@
         <button class="action" data-action="mount" aria-pressed="false" hidden>骑马</button>
         <button class="action" data-action="fishing" hidden>抛竿</button>
         <button class="action" data-action="reel" hidden disabled>收竿</button>
+        <button class="quiet" data-action="fish-log" hidden>鱼类手记</button>
         <button class="action" data-action="sow" hidden>播种</button>
         <button class="action" data-action="irrigate" hidden>浇水</button>
         <button class="action" data-action="fertilize" hidden>施肥</button>
@@ -181,15 +185,25 @@
     </article>
     <aside class="tools">
       <strong id="farm-status"></strong>
-      <details class="heritage">
-        <summary>去处与人物</summary>
+      <details class="heritage" open>
+        <summary>去逛逛</summary>
         <div class="farm-buttons">
           <button class="quiet" data-action="lake-route">去湖边</button>
+          <button class="quiet" data-action="north-bank-route">去北岸步道</button>
           <button class="quiet" data-action="pen-route">去羊圈</button>
+          <button class="quiet" data-action="field-route" hidden>去田地</button>
           <button class="quiet" data-action="eat">吃饭</button>
           <button class="quiet" data-action="market-help" hidden>领开荒补助</button>
         </div>
         <div class="avatars" id="avatars"></div>
+      </details>
+      <details class="heritage">
+        <summary>初到安和里</summary>
+        <p>从湖边钓一条鱼，去集市换第一笔安币。想安家时，选一块宅地和喜欢的房型。买田后可到集市买种子，圈好篱笆后可养动物。</p>
+      </details>
+      <details class="heritage" id="fish-journal" hidden>
+        <summary>鱼类手记</summary>
+        <p id="fish-discoveries"></p>
       </details>
       <details id="city-market">
         <summary>瑞丽集市</summary>
@@ -211,6 +225,7 @@
         <p id="crop-price"></p>
         <div class="farm-buttons">
           <button class="quiet" data-action="buy-seed" disabled>买种子</button>
+          <button class="quiet" data-action="buy-seed-pack" disabled>买3份</button>
           <button class="quiet" data-action="sell-crops">卖出收成</button>
         </div>
         <p id="farm-inventory"></p>
@@ -236,14 +251,21 @@
         <details class="heritage"><summary>鱼种与收购价</summary><p id="fish-market-rules"></p><p id="fish-catalog"></p></details>
       </section>
       </div>
-      <section id="housing-panel" hidden>
+      <section id="housing-panel" data-mode="" hidden>
         <h2 id="housing-title">住宅</h2>
         <p id="housing-guide"></p>
         <div class="farm-buttons">
-          <button class="action" data-action="housing-market" hidden>去集市办理建房</button>
+          <button class="quiet" data-action="housing-back" hidden>返回安家</button>
           <button class="quiet" data-action="housing-close" hidden>关闭</button>
         </div>
+        <div class="farm-buttons home-options">
+          <button class="action" data-action="build-house">选地建房</button>
+          <button class="quiet only-home" data-action="shop-homes">购买现房</button>
+          <button class="quiet only-home" data-action="home-sites">只买宅地</button>
+          <button class="quiet only-home" data-action="land">买田</button>
+        </div>
         <p id="housing-result" aria-live="polite"></p>
+        <p id="house-progress" class="home-progress"></p>
         <label class="site-picker">宅基地
           <select id="home-site-picker" aria-label="选宅基地"></select>
         </label>
@@ -277,7 +299,6 @@
             <dt>扩建</dt><dd id="product-expansion"></dd>
           </dl>
           <span class="tier" id="product-tier"></span>
-          <p id="house-progress"></p>
           <strong id="house-price"></strong>
           <div class="farm-buttons">
             <button class="quiet" data-action="house-upgrade" hidden>开工建造</button>

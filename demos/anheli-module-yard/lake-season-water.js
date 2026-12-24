@@ -158,7 +158,7 @@ export function addSeasonalWater(group,options) {
     shimmer.position.x=Math.sin(time*.44)*.13;
     shimmer.material.opacity=(.18+Math.sin(time*.56)*.06)*(.35+daylight*.65);
   }
-  return {setSeason,animate};
+  return {surface,setSeason,animate};
 }
 
 const white=new THREE.Color('#ffffff');

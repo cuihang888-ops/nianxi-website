@@ -8,6 +8,7 @@ import { chromium } from '@playwright/test';
 // Runs the generated WeChat bundle with real WebGL2 and wx-style touch events.
 const root = await realpath(fileURLToPath(new URL('..', import.meta.url)));
 const output = path.join(root, 'reports/wechat-yard');
+const routeTimeout = 120_000;
 await mkdir(output, { recursive: true });
 if (process.platform === 'win32') assert.match(await realpath(output), /^D:/i);
 const profileBase = process.platform === 'win32' ? 'D:/CodexStorage/temp/' : output;
@@ -143,7 +144,7 @@ async function tap(id){
     rect=visible(await snapshot(),id);
   }
   await page.touchscreen.tap(rect.x+rect.w/2,rect.y+rect.h/2);
-  await page.waitForTimeout(350);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
 }
 async function renamePlayer(oldName,newName){
   await tap('rename-player');
@@ -162,11 +163,16 @@ async function openMarket(){
 async function openTab(id){
   if((await snapshot()).ui.menu!==id)await tap('tab-'+id);
 }
+async function openHomeAction(id){
+  if((await snapshot()).ui.menu!=='home')await tap('settle-home');
+  assert.equal((await snapshot()).ui.menu,'home');
+  await tap(id);
+}
 async function waitAt(target,radius=.65){
   await page.waitForFunction(({target,radius})=>{
     const {player}=__wxHarness.api().snapshot();
     return Math.hypot(player.x-target[0],player.z-target[1])<radius;
-  },{target,radius},{timeout:60000});
+  },{target,radius},{timeout:routeTimeout});
 }
 async function walkToShore(target){
   await tapGround(...target);
@@ -175,8 +181,10 @@ async function walkToShore(target){
     const {player,fishing}=__wxHarness.api().snapshot();
     return !player.walking&&Boolean(fishing.availableSpot);
   });
+  assert.ok(distance((await snapshot()).player,{x:target[0],z:target[1]})<.65,
+    'the player stops on the targeted shore');
 }
-const waitForContext=zone=>page.waitForFunction(kind=>__wxHarness.api().snapshot().context.kind===kind,zone,{timeout:60000});
+const waitForContext=zone=>page.waitForFunction(kind=>__wxHarness.api().snapshot().context.kind===kind,zone,{timeout:routeTimeout});
 const distance=(first,second)=>Math.hypot(first.x-second.x,first.z-second.z);
 const visible=(snapshot,id)=>snapshot.ui.buttons.find(button=>button.id===id);
 const localActions=['tab-fish','tab-farm','tab-market','tab-house','zoom','fishing','reel','interact','livestock','sow','irrigate','fertilize','harvest'];
@@ -194,7 +202,7 @@ async function travelToLake(){
   await page.waitForFunction(()=>{
     const {fishing}=__wxHarness.api().snapshot();
     return fishing.availableSpot&&!fishing.approaching;
-  },null,{timeout:60000});
+  },null,{timeout:routeTimeout});
   if((await snapshot()).ui.menu==='settings')await tap('close-panel');
   await page.waitForFunction(()=>__wxHarness.api().snapshot().ui.buttons.some(button=>button.id==='fishing'&&!button.disabled));
 }
@@ -233,6 +241,38 @@ async function buySurveyParcel(){
   assert.ok(after.survey.quote.owned);
   assert.ok(!visible(after,'buy-plot'));
   return parcel;
+}
+async function verifyFenceUpgrade(){
+  await openHomeAction('land');
+  const field=await buySurveyParcel();
+  await tap('survey-close');
+  await tap('fence-land');
+  assert.equal((await snapshot()).survey.purpose,'paddock');
+  assert.equal((await tapSurveyCell('owned',cell=>distance(cell,field)<field.size/2+.1)).id,field.id);
+  const ready=await snapshot();
+  assert.equal(visible(ready,'build-fence')?.disabled,false);
+  const fenceCost=4*field.size*4;
+  assert.ok((await page.evaluate(()=>__wxHarness.overlayLabels)).some(label=>label.includes('篱笆 '+fenceCost)));
+  await screenshot('phone-fence-build');
+  await tap('build-fence');
+  const upgraded=await snapshot();
+  const extra=upgraded.economy.plots.find(plot=>plot.id===field.id);
+  assert.equal(upgraded.economy.plots.length,ready.economy.plots.length);
+  assert.equal(upgraded.economy.coins,ready.economy.coins-fenceCost);
+  assert.deepEqual([extra.x,extra.z,extra.size],[field.x,field.z,field.size]);
+  assert.equal(extra.purpose,'paddock');
+  assert.equal(extra.price,field.price+fenceCost);
+  assert.equal(extra.resale,Math.floor(extra.price*.75));
+  assert.ok(!visible(upgraded,'build-fence'));
+  await boot();
+  assert.deepEqual((await snapshot()).economy.plots.find(plot=>plot.id===field.id),extra);
+  await tap('fence-land');
+  assert.equal((await tapSurveyCell('owned',cell=>distance(cell,extra)<extra.size/2+.1)).id,extra.id);
+  await screenshot('phone-fence-built');
+  await tap('sell-plot');
+  assert.equal((await snapshot()).economy.coins,upgraded.economy.coins+extra.resale);
+  await tap('survey-close');
+  check('The fencing tool converts an owned empty field for perimeter cost, renders it after reload, and preserves its total resale value');
 }
 async function returnHome(){
   await tap('home-route');
@@ -305,8 +345,52 @@ async function catchAtLake(expectedCount,capture){
   },expectedCount);
   return cast;
 }
+async function verifyLakeExploration(){
+  await openTab('explore');
+  assert.equal((await snapshot()).ui.menu,'explore');
+  assert.equal(visible(await snapshot(),'field-route'),undefined,'the field route appears after obtaining a field');
+  await tap('tab-guide');
+  assert.equal((await snapshot()).ui.menu,'guide');
+  await tap('close-panel');
+
+  await travelToLake();
+  await walkToShore([-19.4,-.1]);
+  await walkToShore([-23,-2.95]);
+  await walkToShore([-24.7,-9.9]);
+  check('Tapping a steep visible west bank reaches that bank before the water behind it');
+
+  const beforeWater=(await snapshot()).player;
+  await tapGround(-21,-13);
+  assert.ok(distance(beforeWater,(await snapshot()).player)<.08,'deep water cannot be walked on');
+  assert.ok((await page.evaluate(()=>__wxHarness.overlayLabels)).some(label=>label.includes('深水')));
+  await openTab('explore');
+  await tap('north-bank-route');
+  if((await snapshot()).ui.menu==='explore')await tap('close-panel');
+  assert.ok(visible(await snapshot(),'route-cancel'),'a public route can be cancelled');
+  assert.ok((await page.evaluate(()=>__wxHarness.overlayLabels)).some(label=>label.includes('前往北岸')));
+  await tap('route-cancel');
+  assert.equal(visible(await snapshot(),'route-cancel'),undefined);
+  await openTab('explore');
+  await tap('north-bank-route');
+  if((await snapshot()).ui.menu==='explore')await tap('close-panel');
+  await waitAt([-15.6,-20.6]);
+  await page.waitForFunction(()=>!__wxHarness.api().snapshot().player.walking);
+  assert.equal((await snapshot()).economy.homesteadOwned,false);
+  check('The public lake path can be cancelled or followed to the shore without purchasing land');
+
+  const fishCount=(await snapshot()).context.fishBasket.count;
+  await catchAtLake(fishCount+1);
+  const discoveries=(await snapshot()).economy.discoveredFish;
+  assert.ok(discoveries.length>0);
+  await tap('fish-log');
+  assert.equal((await snapshot()).ui.menu,'journal');
+  assert.ok((await page.evaluate(()=>__wxHarness.overlayLabels)).some(label=>/\d+\/\d+ 种/.test(label)));
+  await boot();
+  assert.deepEqual((await snapshot()).economy.discoveredFish,discoveries);
+  check('The fish notebook opens at the lake and retains discoveries after reload');
+}
 async function verifyLakeHome(){
-  await tap('home-sites');
+  await openHomeAction('home-sites');
   assert.equal((await snapshot()).ui.menu,'site');
   await tap('home-site-picker');
   const chosen=await snapshot();
@@ -338,15 +422,16 @@ async function verifyLakeHome(){
   assert.equal(reacquired.economy.homeSiteId,site.id);
   assert.equal(reacquired.economy.coins,sold.economy.coins-site.price);
   await tap('build-house');
-  assert.equal((await snapshot()).homeSites.selectedId,site.id);
-  await tap('housing-market');
-  await page.waitForFunction(()=>{
-    const {market,ui}=__wxHarness.api().snapshot();
-    return market.open&&ui.menu==='house'&&ui.buttons.some(button=>button.id==='house-upgrade'&&!button.disabled);
-  },null,{timeout:90000});
+  const buildAtLake=await snapshot();
+  assert.equal(buildAtLake.ui.menu,'house');
+  assert.equal(buildAtLake.homeSites.selectedId,site.id);
+  assert.equal(buildAtLake.market.near,false);
+  assert.equal(visible(buildAtLake,'house-upgrade')?.disabled,false);
   await tap('house-upgrade');
   const lakeBuild=await snapshot();
   assert.ok(lakeBuild.economy.construction);
+  assert.equal(lakeBuild.market.approaching,false);
+  assert.ok(distance(lakeBuild.player,buildAtLake.player)<.1);
   assert.equal(lakeBuild.economy.coins,reacquired.economy.coins-180);
   await advance(lakeBuild.economy.construction.readyAt-Date.now()+1000);
   await boot();
@@ -358,13 +443,13 @@ async function verifyLakeHome(){
   assert.equal(lakeHome.homeSignName,lakeHome.playerName+'家');
   assert.ok(await page.evaluate(name=>__wxHarness.worldLabels.has(name),lakeHome.homeSignName),'lake house sign is painted on reload');
   assert.equal(lakeHome.economy.homeSiteId,site.id);
-  await tap('home-sites');
+  await openHomeAction('home-sites');
   assert.equal((await snapshot()).homeSites.selectedId,site.id);
   await tap('visit-home-site');
   await waitAt([site.front.x,site.front.z]);
   await page.waitForFunction(()=>!__wxHarness.api().snapshot().player.walking);
   await screenshot('phone-lake-house');
-  check('A lake homesite opens from a map tap and supports onsite purchase, 75% buyback, construction, and reload');
+  check('A lake homesite opens from a map tap and supports purchase, 75% buyback, immediate construction without travelling, and reload');
 }
 try{
   await boot();
@@ -375,28 +460,53 @@ try{
   assert.deepEqual(start.economy.animals,[]);
   assert.equal(start.context.kind,'');
   assert.ok(localActions.every(id=>!visible(start,id)));
-  for(const id of ['land','home-sites','build-house','shop-homes','rename-player'])assert.equal(visible(start,id)?.disabled,false,id+' on first screen');
+  for(const id of ['settle-home','fence-land','rename-player'])assert.equal(visible(start,id)?.disabled,false,id+' on first screen');
+  for(const id of ['land','home-sites','build-house','shop-homes'])assert.ok(!visible(start,id),id+' is inside the housing panel');
   const firstScreen=await page.evaluate(()=>__wxHarness.overlayLabels);
-  for(const caption of ['买地','宅基地','建房','买房'])assert.ok(firstScreen.includes(caption),caption+' on first screen');
+  for(const caption of ['安家','圈地'])assert.ok(firstScreen.includes(caption),caption+' on first screen');
   assert.ok(start.stats.triangles>1000);
   results.portraitBuffers=await checkResolution(390,844);
   await screenshot('phone-survival');
   check('Native WebGL2 opens clean bare land with 10000 安币');
+  await tap('settle-home');
+  await page.waitForFunction(()=>__wxHarness.api().snapshot().ui.menu==='home');
+  const housing=await snapshot();
+  assert.equal(housing.ui.menu,'home');
+  for(const id of ['land','home-sites','build-house','shop-homes'])assert.equal(visible(housing,id)?.disabled,false,id+' is visible when settling');
+  await screenshot('phone-home-entry');
   await tap('shop-homes');
   const firstShop=await snapshot();
   assert.equal(firstShop.ui.menu,'estate');
   assert.ok(!visible(firstShop,'buy-used-house')||visible(firstShop,'buy-used-house').disabled);
   assert.ok((await page.evaluate(()=>__wxHarness.overlayLabels)).some(label=>/暂无|还没有/.test(label)),'the house shop explains that no home is listed');
   await screenshot('phone-estate-entry');
+  await tap('housing-back');
+  assert.equal((await snapshot()).ui.menu,'home');
   await tap('close-panel');
   const ownerName='湖岸小蓝';
   await renamePlayer(start.playerName,ownerName);
-  check('First screen exposes land, construction, and housing listings, and the editable player name is rendered over the character');
+  check('The first screen offers one housing entry and one fencing entry, with a direct back action and an editable player name');
 
   if(focusLakeHome){
+    await verifyLakeExploration();
+    await openHomeAction('build-house');
+    assert.ok(!visible(await snapshot(),'house-lumber_cabin'),'the house catalog starts collapsed');
+    await tap('house-model-picker');
+    await tap('house-lumber_cabin');
+    await page.waitForFunction(()=>__wxHarness.overlayLabels.some(label=>label.includes('720 安币')));
+    const higherPrice=await page.evaluate(()=>__wxHarness.overlayLabels);
+    assert.ok(higherPrice.some(label=>label.includes('720 安币')),'catalog changes the combined quote');
+    assert.ok(!visible(await snapshot(),'house-lumber_cabin'),'selecting a model collapses the catalog');
+    await tap('house-model-picker');
+    await tap('house-simple_shed');
+    await page.waitForFunction(()=>__wxHarness.overlayLabels.some(label=>label.includes('480 安币')));
+    assert.ok((await page.evaluate(()=>__wxHarness.overlayLabels)).some(label=>label.includes('480 安币')));
+    await tap('close-panel');
+    check('The compact model picker updates the combined quote and collapses after selection');
+    await verifyFenceUpgrade();
     await verifyLakeHome();
     await walkToShore([-27.6,-18.75]);
-    await catchAtLake(1,'phone-lake-house-cast');
+    await catchAtLake((await snapshot()).context.fishBasket.count+1,'phone-lake-house-cast');
     check('A named resident can cast directly from the bank outside the purchased lake home');
   }else{
 
@@ -407,7 +517,7 @@ try{
   await waitAt(clicked);
   check('Mobile joystick immediately moves and stops on release or cancellation, and tapping ground walks there');
 
-  await tap('land');
+  await openHomeAction('land');
   const surveyStart=await snapshot();
   assert.equal(surveyStart.ui.survey,true);
   assert.ok(surveyStart.survey.quote?.valid,'the home entry recommends buyable land');
@@ -432,30 +542,27 @@ try{
   const resold=await snapshot();
   assert.equal(resold.economy.plots.length,0);
   assert.equal(resold.economy.coins,surveyStart.economy.coins-starterParcel.price+starterParcel.resale);
-  await tap('land');
+  await tap('survey-close');
   check('Onsite land survey marks available, owned and protected land, resizes parcels, and settles the quoted purchase and resale');
+  await verifyFenceUpgrade();
 
-  await tap('build-house');
+  await openHomeAction('build-house');
   const buildEntry=await snapshot();
   assert.equal(buildEntry.ui.menu,'house');
   assert.equal(buildEntry.market.near,false);
-  assert.equal(visible(buildEntry,'housing-market')?.disabled,false);
-  assert.ok((await page.evaluate(()=>__wxHarness.overlayLabels)).some(label=>/安币/.test(label)&&!/10000/.test(label)),'the build menu shows a quote before travel');
+  assert.equal(visible(buildEntry,'house-upgrade')?.disabled,false);
+  assert.ok(!visible(buildEntry,'housing-market'));
+  assert.ok((await page.evaluate(()=>__wxHarness.overlayLabels)).some(label=>label.includes('480')&&label.includes('安币')),'the build menu shows the combined plot and house price');
   await screenshot('phone-build-entry');
-  await tap('housing-market');
-  await page.waitForFunction(()=>{
-    const {market,ui}=__wxHarness.api().snapshot();
-    return market.open&&ui.menu==='house'&&ui.buttons.some(button=>button.id==='house-upgrade'&&!button.disabled);
-  },null,{timeout:90000});
-  const arrival=await snapshot();
-  assert.ok(distance(arrival.player,arrival.market.center)<.6);
-  await screenshot('phone-market');
-  check('Native navigation reaches the new plaza and enables commerce there');
   await tap('house-upgrade');
   const ordered=await snapshot();
   assert.equal(ordered.house,null);
   assert.ok(ordered.economy.construction);
-  assert.ok(ordered.economy.coins<10000);
+  assert.equal(ordered.economy.coins,buildEntry.economy.coins-480);
+  assert.equal(ordered.economy.homesteadOwned,true);
+  assert.equal(ordered.economy.homeSiteId,'yard');
+  assert.equal(ordered.market.approaching,false);
+  assert.ok(distance(ordered.player,buildEntry.player)<.1);
   await screenshot('phone-building');
   await advance(ordered.economy.construction.readyAt-Date.now()+1000);
   const finished=await snapshot();
@@ -473,20 +580,22 @@ try{
   assert.equal(reloaded.homeSignName,ownerName+'家');
   assert.ok(await page.evaluate(name=>__wxHarness.worldLabels.has(name),reloaded.homeSignName),'the sign is redrawn on reload');
   await screenshot('phone-first-home');
-  check('The new-player construction entry guides checkout, and the finished home and owner signs survive a reload');
+  check('The unified housing panel acquires land and starts building in one charge, and the nameplate survives a reload');
 
   await openMarket();
+  assert.ok(distance((await snapshot()).player,(await snapshot()).market.center)<.6);
+  await screenshot('phone-market');
   await tap('close-panel');
   await screenshot('phone-market-square');
   await tapGround(31,14.5);
   await waitAt([31,14.5]);
-  await tap('land');
+  await openHomeAction('land');
   const marginal=await tapSurveyCell('available',cell=>cell.z>=20);
   assert.ok(marginal.valid);
   assert.equal(marginal.size,starterParcel.size);
   assert.ok(marginal.price>starterParcel.price&&marginal.resale>starterParcel.resale,
     'equally sized real parcels closer to the market cost and resell for more');
-  await tap('land');
+  await tap('survey-close');
   check('Native navigation reaches the new plaza and a nearby onsite land quote still includes the market premium');
 
   await openTab('settings');
@@ -533,7 +642,7 @@ try{
   assert.ok(!visible(await snapshot(),'sow'));
   await returnHome();
   await travelToLake();
-  await tap('land');
+  await openHomeAction('land');
   const plotLocations=[[-6,8],[-8,8],[-13,7],[-23,7],[-24,2],[0,5]];
   let field;
   for(const [x,z] of plotLocations){
@@ -543,13 +652,17 @@ try{
   }
   assert.ok(field?.valid,'tapping nearby clear ground selects a buyable field');
   const selectedSpot=await buySurveyParcel();
-  await tap('land');
+  await tap('survey-close');
   await tapGround(selectedSpot.x,selectedSpot.z);
   await waitForContext('field');
   await tap('sow');
   assert.equal((await snapshot()).economy.plots[0].crop,'rice');
   await tap('irrigate');
   assert.ok((await snapshot()).economy.plots[0].wateredAt);
+  await tap('fence-land');
+  assert.equal((await tapSurveyCell('owned',cell=>distance(cell,selectedSpot)<selectedSpot.size/2+.1)).id,selectedSpot.id);
+  assert.equal(visible(await snapshot(),'build-fence')?.disabled,true);
+  await tap('survey-close');
   await screenshot('phone-field');
   const beforeFertilize=(await snapshot()).economy.energy;
   await tap('fertilize');
@@ -612,12 +725,15 @@ try{
   await tap('livestock');
   await tap('pen-land');
   assert.equal((await snapshot()).survey.purpose,'paddock');
+  await tap('survey-close');
+  await tap('fence-land');
+  assert.equal((await snapshot()).survey.purpose,'paddock');
   await tap('land-smaller');
   const penQuote=(await snapshot()).survey.quote;
   if(!penQuote?.valid)await tapSurveyCell('available');
   const paddock=await buySurveyParcel();
   assert.equal(paddock.purpose,'paddock');
-  await tap('land');
+  await tap('survey-close');
   await tapGround(paddock.x,paddock.z);
   await page.waitForFunction(({x,z,size})=>{
     const {player,context}=__wxHarness.api().snapshot();
@@ -630,7 +746,7 @@ try{
   await screenshot('phone-private-paddock-menu');
   await tap('close-panel');
   await screenshot('phone-private-paddock');
-  await tap('land');
+  await tap('fence-land');
   const occupied=await tapSurveyCell('owned',cell=>distance(cell,paddock)<paddock.size/2+.1);
   assert.equal(occupied.id,paddock.id);
   assert.equal(visible(await snapshot(),'sell-plot')?.disabled,true);
@@ -671,8 +787,10 @@ try{
   const buyerBefore=(await snapshot()).economy;
   assert.equal(buyerBefore.residentId,'buyer');
   assert.ok(!(await snapshot()).ui.buttons.some(button=>button.id==='tab-city'));
-  await tap('shop-homes');
+  await returnHome();
+  await openHomeAction('shop-homes');
   assert.equal((await snapshot()).ui.menu,'estate');
+  assert.equal((await snapshot()).market.near,false);
   const price=listed.economy.estateListing.price;
   await tap('buy-used-house');
   const purchased=await snapshot();
@@ -686,7 +804,9 @@ try{
   assert.equal(purchased.economy.estateListing,null);
   assert.equal(purchased.homeSignName,purchased.playerName+'家');
   assert.notEqual(purchased.homeSignName,listed.homeSignName);
-  if((await snapshot()).ui.menu!=='house')await openTab('house');
+  assert.equal(purchased.market.approaching,false);
+  await openMarket();
+  await openTab('house');
   await tap('switch-player');
   await openTab('city');
   assert.equal((await snapshot()).economy.coins,sellerWallet);
@@ -724,7 +844,7 @@ try{
   const {ui}=await snapshot();
   for(const {id,x,y,w,h} of ui.buttons)assert.ok(x>=0&&y>=0&&x+w<=844.1&&y+h<=390.1,id+' in the landscape viewport');
   await screenshot('landscape-fishing');
-  await tap('land');
+  await tap('fence-land');
   const landscape=(await snapshot()).ui;
   assert.equal(landscape.survey,true);
   for(const {id,x,y,w,h} of landscape.buttons)assert.ok(x>=0&&y>=0&&x+w<=844.1&&y+h<=390.1,id+' in the landscape survey');
@@ -750,3 +870,5 @@ try{
   await writeFile(path.join(output,focusLakeHome?'result-lake-home.json':'result.json'),JSON.stringify(results,null,2)+'\n');
   await context.close();
 }
+
+

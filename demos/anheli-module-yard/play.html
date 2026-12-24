@@ -81,11 +81,12 @@
     #farm-plot-state,#farm-inventory,#farm-feedback,#house-price{margin:7px 0 0;font-size:.76rem;color:var(--quiet);overflow-wrap:anywhere}
     #crop-price{color:var(--quiet);font-size:.72rem}
     #house-price{display:block;margin-bottom:6px}
-    #housing-panel[data-mode="estate"] :is(.building-options,.site-picker),
-    #housing-panel[data-mode="site"] :is(.building-options,.estate-options),
+    #housing-panel[data-mode="estate"] :is(.building-options,.site-picker,.home-options),
+    #housing-panel[data-mode="site"] :is(.building-options,.estate-options,.only-home),
+    #housing-panel[data-mode="home"] :is(.building-options,.estate-options,.site-picker),
     #housing-panel:not([data-mode="site"]) .site-options,
-    #housing-panel[data-mode="house"] .estate-options{display:none}
-    #housing-panel:not([data-mode="estate"]) [data-action="housing-close"]{margin-left:0}
+    #housing-panel[data-mode="house"] :is(.estate-options,.home-options),
+    #housing-panel[data-mode=""] .home-options{display:none}
     #housing-guide,#housing-result{font-size:.78rem;color:var(--quiet);margin:5px 0}
     #market-status,#estate-summary,#estate-confirm,#city-receipts,#player-role,#goods-basket{font-size:.78rem;color:var(--quiet);margin:5px 0;overflow-wrap:anywhere}
     #city-market{padding:10px 11px;border:1px solid var(--rim);border-radius:11px;background:#f0eddb}
@@ -143,29 +144,31 @@
           <button data-action="season" title="切换季节预览">春</button>
           <button data-action="time-of-day" title="切换时段预览">白天</button>
         </div>
-        <output id="message" aria-live="polite">点「买地」选空地，或点「建房」看房型。</output>
+        <output id="message" aria-live="polite">点「安家」选地建房，或点「圈地」建篱笆。</output>
         <div id="yard-stick" class="yard-stick" aria-hidden="true"></div>
       </div>
       <div class="commands">
-        <button class="action" data-action="land" aria-pressed="false">买地</button>
-        <button class="action" data-action="build-house">建房</button>
-        <button class="action" data-action="shop-homes">买房</button>
-        <button class="action" data-action="home-sites">宅基地</button>
+        <button class="action" data-action="settle-home">安家</button>
+        <button class="action" data-action="fence-land">圈地</button>
         <button class="quiet" data-action="rename-player">改名字</button>
         <button class="action" data-action="market">去集市</button>
         <button class="action" data-action="home-route" hidden>回小院</button>
+        <button class="quiet" data-action="route-cancel" hidden>停止前往</button>
+        <span id="route-status" hidden></span>
       </div>
       <p id="yard-context" hidden></p>
       <section id="land-survey" class="commands" aria-label="选地与报价" hidden>
         <div>
           <p id="land-legend"></p>
           <p id="land-quote" aria-live="polite"></p>
+          <p id="land-help"></p>
         </div>
-        <button class="action" data-action="land-kind">用途 · 田地</button>
         <button class="quiet" data-action="land-smaller">缩小</button>
         <button class="quiet" data-action="land-larger">放大</button>
-        <button class="action" data-action="buy-plot" hidden disabled>买地</button>
+        <button class="action" data-action="buy-plot" hidden disabled>买下田地</button>
+        <button class="action" data-action="build-fence" hidden>补建篱笆</button>
         <button class="quiet" data-action="sell-plot" hidden disabled>卖出</button>
+        <button class="quiet" data-action="survey-close" hidden>结束选地</button>
       </section>
       <div class="commands" id="local-actions" hidden>
         <button class="action" data-action="interact" hidden>摸摸小羊</button>
@@ -173,6 +176,7 @@
         <button class="action" data-action="mount" aria-pressed="false" hidden>骑马</button>
         <button class="action" data-action="fishing" hidden>抛竿</button>
         <button class="action" data-action="reel" hidden disabled>收竿</button>
+        <button class="quiet" data-action="fish-log" hidden>鱼类手记</button>
         <button class="action" data-action="sow" hidden>播种</button>
         <button class="action" data-action="irrigate" hidden>浇水</button>
         <button class="action" data-action="fertilize" hidden>施肥</button>
@@ -181,15 +185,25 @@
     </article>
     <aside class="tools">
       <strong id="farm-status"></strong>
-      <details class="heritage">
-        <summary>去处与人物</summary>
+      <details class="heritage" open>
+        <summary>去逛逛</summary>
         <div class="farm-buttons">
           <button class="quiet" data-action="lake-route">去湖边</button>
+          <button class="quiet" data-action="north-bank-route">去北岸步道</button>
           <button class="quiet" data-action="pen-route">去羊圈</button>
+          <button class="quiet" data-action="field-route" hidden>去田地</button>
           <button class="quiet" data-action="eat">吃饭</button>
           <button class="quiet" data-action="market-help" hidden>领开荒补助</button>
         </div>
         <div class="avatars" id="avatars"></div>
+      </details>
+      <details class="heritage">
+        <summary>初到安和里</summary>
+        <p>从湖边钓一条鱼，去集市换第一笔安币。想安家时，选一块宅地和喜欢的房型。买田后可到集市买种子，圈好篱笆后可养动物。</p>
+      </details>
+      <details class="heritage" id="fish-journal" hidden>
+        <summary>鱼类手记</summary>
+        <p id="fish-discoveries"></p>
       </details>
       <details id="city-market">
         <summary>瑞丽集市</summary>
@@ -211,6 +225,7 @@
         <p id="crop-price"></p>
         <div class="farm-buttons">
           <button class="quiet" data-action="buy-seed" disabled>买种子</button>
+          <button class="quiet" data-action="buy-seed-pack" disabled>买3份</button>
           <button class="quiet" data-action="sell-crops">卖出收成</button>
         </div>
         <p id="farm-inventory"></p>
@@ -236,14 +251,21 @@
         <details class="heritage"><summary>鱼种与收购价</summary><p id="fish-market-rules"></p><p id="fish-catalog"></p></details>
       </section>
       </div>
-      <section id="housing-panel" hidden>
+      <section id="housing-panel" data-mode="" hidden>
         <h2 id="housing-title">住宅</h2>
         <p id="housing-guide"></p>
         <div class="farm-buttons">
-          <button class="action" data-action="housing-market" hidden>去集市办理建房</button>
+          <button class="quiet" data-action="housing-back" hidden>返回安家</button>
           <button class="quiet" data-action="housing-close" hidden>关闭</button>
         </div>
+        <div class="farm-buttons home-options">
+          <button class="action" data-action="build-house">选地建房</button>
+          <button class="quiet only-home" data-action="shop-homes">购买现房</button>
+          <button class="quiet only-home" data-action="home-sites">只买宅地</button>
+          <button class="quiet only-home" data-action="land">买田</button>
+        </div>
         <p id="housing-result" aria-live="polite"></p>
+        <p id="house-progress" class="home-progress"></p>
         <label class="site-picker">宅基地
           <select id="home-site-picker" aria-label="选宅基地"></select>
         </label>
@@ -277,7 +299,6 @@
             <dt>扩建</dt><dd id="product-expansion"></dd>
           </dl>
           <span class="tier" id="product-tier"></span>
-          <p id="house-progress"></p>
           <strong id="house-price"></strong>
           <div class="farm-buttons">
             <button class="quiet" data-action="house-upgrade" hidden>开工建造</button>
@@ -23958,6 +23979,63 @@
       return data;
     }
   };
+  var PointLightShadow = class extends LightShadow {
+    /**
+     * Constructs a new point light shadow.
+     */
+    constructor() {
+      super(new PerspectiveCamera(90, 1, 0.5, 500));
+      this.isPointLightShadow = true;
+    }
+  };
+  var PointLight = class extends Light {
+    /**
+     * Constructs a new point light.
+     *
+     * @param {(number|Color|string)} [color=0xffffff] - The light's color.
+     * @param {number} [intensity=1] - The light's strength/intensity measured in candela (cd).
+     * @param {number} [distance=0] - Maximum range of the light. `0` means no limit.
+     * @param {number} [decay=2] - The amount the light dims along the distance of the light.
+     */
+    constructor(color, intensity, distance3 = 0, decay = 2) {
+      super(color, intensity);
+      this.isPointLight = true;
+      this.type = "PointLight";
+      this.distance = distance3;
+      this.decay = decay;
+      this.shadow = new PointLightShadow();
+    }
+    /**
+     * The light's power. Power is the luminous power of the light measured in lumens (lm).
+     * Changing the power will also change the light's intensity.
+     *
+     * @type {number}
+     */
+    get power() {
+      return this.intensity * 4 * Math.PI;
+    }
+    set power(power) {
+      this.intensity = power / (4 * Math.PI);
+    }
+    dispose() {
+      super.dispose();
+      this.shadow.dispose();
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.distance = source.distance;
+      this.decay = source.decay;
+      this.shadow = source.shadow.clone();
+      return this;
+    }
+    toJSON(meta) {
+      const data = super.toJSON(meta);
+      data.object.distance = this.distance;
+      data.object.decay = this.decay;
+      data.object.shadow = this.shadow.toJSON();
+      return data;
+    }
+  };
   var OrthographicCamera = class extends Camera {
     /**
      * Constructs a new orthographic camera.
@@ -36671,7 +36749,7 @@ void main() {
     const right = 17.1;
     const midX = (left + right) * 0.5;
     const midZ = (front + rear) * 0.5;
-    const floor2 = groundHeight2(midX, midZ) + 0.087;
+    const floor = groundHeight2(midX, midZ) + 0.087;
     function post(x, z, top, width = 0.12, color = "#997451") {
       const ground = groundHeight2(x, z);
       woodwork.push([x, (top + ground) * 0.5, z, width, top - ground, width, 0, color]);
@@ -36710,10 +36788,10 @@ void main() {
         }
       }
     }
-    masonry.push([midX, floor2 - 0.098, midZ, right - left + 0.09, 0.18, front - rear + 0.14, 0, "#9b8969"]);
-    woodwork.push([midX, floor2 - 0.018, midZ, right - left, 0.056, front - rear, 0, "#b4976b"]);
-    const highRear = floor2 + 2.48;
-    const lowFront = floor2 + 2.1;
+    masonry.push([midX, floor - 0.098, midZ, right - left + 0.09, 0.18, front - rear + 0.14, 0, "#9b8969"]);
+    woodwork.push([midX, floor - 0.018, midZ, right - left, 0.056, front - rear, 0, "#b4976b"]);
+    const highRear = floor + 2.48;
+    const lowFront = floor + 2.1;
     for (const x of [left, right]) {
       post(x, rear, highRear, 0.16, "#886849");
       post(x, front, lowFront, 0.17, "#886849");
@@ -36722,15 +36800,15 @@ void main() {
       }
       for (let index = 0; index < 6; index++) {
         const z = rear + 0.11 + index * 0.141;
-        woodwork.push([x, floor2 + 0.46, z, 0.079, 0.96, 0.147, 0, weatheredWood[index % weatheredWood.length]]);
+        woodwork.push([x, floor + 0.46, z, 0.079, 0.96, 0.147, 0, weatheredWood[index % weatheredWood.length]]);
       }
-      woodwork.push([x, floor2 + 0.81, rear + 0.46, 0.08, 0.077, 0.9, 0, "#886749"]);
+      woodwork.push([x, floor + 0.81, rear + 0.46, 0.08, 0.077, 0.9, 0, "#886749"]);
     }
     post(midX, rear, highRear, 0.13, "#9b7854");
     for (let index = 0; index < 16; index++) {
       const x = left + 0.1 + index * (right - left - 0.2) / 15;
       const height = 1.91 - index % 3 * 0.025;
-      woodwork.push([x, floor2 + height * 0.5, rear, 0.168, height, 0.077, 0, weatheredWood[index % weatheredWood.length]]);
+      woodwork.push([x, floor + height * 0.5, rear, 0.168, height, 0.077, 0, weatheredWood[index % weatheredWood.length]]);
     }
     woodwork.push([midX, highRear - 0.09, rear, right - left + 0.16, 0.154, 0.16, 0, "#85694b"]);
     woodwork.push([midX, lowFront - 0.052, front, right - left + 0.23, 0.143, 0.15, 0, "#85694b"]);
@@ -36773,24 +36851,24 @@ void main() {
     }
     const troughX = 16.47, troughZ = 3.24;
     for (const x of [troughX - 0.4, troughX + 0.4]) {
-      woodwork.push([x, floor2 + 0.142, troughZ, 0.1, 0.285, 0.35, 0, "#8b6a4d"]);
+      woodwork.push([x, floor + 0.142, troughZ, 0.1, 0.285, 0.35, 0, "#8b6a4d"]);
     }
-    woodwork.push([troughX, floor2 + 0.26, troughZ, 1, 0.09, 0.43, 0, "#876749"]);
+    woodwork.push([troughX, floor + 0.26, troughZ, 1, 0.09, 0.43, 0, "#876749"]);
     for (const side of [-1, 1]) {
-      woodwork.push([troughX, floor2 + 0.36, troughZ + side * 0.183, 1.06, 0.175, 0.067, 0, "#a37c51", side * 0.1]);
-      woodwork.push([troughX + side * 0.489, floor2 + 0.36, troughZ, 0.067, 0.175, 0.37, 0, "#9f7a53"]);
+      woodwork.push([troughX, floor + 0.36, troughZ + side * 0.183, 1.06, 0.175, 0.067, 0, "#a37c51", side * 0.1]);
+      woodwork.push([troughX + side * 0.489, floor + 0.36, troughZ, 0.067, 0.175, 0.37, 0, "#9f7a53"]);
     }
-    woodwork.push([troughX, floor2 + 0.307, troughZ, 0.89, 0.024, 0.31, 0, "#788d7f"]);
+    woodwork.push([troughX, floor + 0.307, troughZ, 0.89, 0.024, 0.31, 0, "#788d7f"]);
     for (const [x, dy, z, yaw] of [[16.68, 0.14, 2.72, 0.06], [16.1, 0.13, 2.67, -0.09], [16.41, 0.34, 2.72, 0.02]]) {
-      hay.push([x, floor2 + dy, z, 0.55, 0.23, 0.37, yaw, straw[0]]);
+      hay.push([x, floor + dy, z, 0.55, 0.23, 0.37, yaw, straw[0]]);
       for (const band of [-0.15, 0.15]) {
-        hay.push([x + band, floor2 + dy + 0.115, z, 0.028, 0.021, 0.39, yaw, "#a98a58"]);
-        hay.push([x + band, floor2 + dy, z + 0.179, 0.025, 0.24, 0.016, yaw, "#a98a58"]);
+        hay.push([x + band, floor + dy + 0.115, z, 0.028, 0.021, 0.39, yaw, "#a98a58"]);
+        hay.push([x + band, floor + dy, z + 0.179, 0.025, 0.24, 0.016, yaw, "#a98a58"]);
       }
       for (let i = 0; i < 5; i++) {
         hay.push([
           x - 0.2 + i * 0.1,
-          floor2 + dy + 0.05 + i % 2 * 0.035,
+          floor + dy + 0.05 + i % 2 * 0.035,
           z + 0.183,
           0.073,
           0.027,
@@ -36964,7 +37042,7 @@ void main() {
       shimmer.position.x = Math.sin(time * 0.44) * 0.13;
       shimmer.material.opacity = (0.18 + Math.sin(time * 0.56) * 0.06) * (0.35 + daylight * 0.65);
     }
-    return { setSeason, animate };
+    return { surface, setSeason, animate };
   }
   var white = new Color("#ffffff");
 
@@ -37264,33 +37342,33 @@ void main() {
     const { front, wallTop, wallColor, frame } = style;
     const half = house.width / 2;
     const back = -house.depth / 2;
-    const floor2 = house.door.y;
+    const floor = house.door.y;
     const doorWidth = house.door.width;
     const doorHeight = house.door.height;
     const thickness = 0.18;
     const middleZ = (front + back) / 2;
     const depth = front - back;
-    const height = wallTop - floor2;
-    const centerY = (wallTop + floor2) / 2;
+    const height = wallTop - floor;
+    const centerY = (wallTop + floor) / 2;
     const collision = [];
     function solid(x, y, z, width, h, d, color = wallColor) {
       block(x, y, z, width, h, d, color);
       collision.push({ x, z, width, depth: d });
     }
-    block(0, floor2 / 2, middleZ, house.width, floor2, depth, style.base);
+    block(0, floor / 2, middleZ, house.width, floor, depth, style.base);
     solid(0, centerY, back + thickness / 2, house.width, height, thickness);
     for (const side of [-1, 1]) {
       const edgeX = side * (half - thickness / 2);
       solid(edgeX, centerY, middleZ, thickness, height, depth);
       const segment = half - doorWidth / 2;
       solid(side * (doorWidth / 2 + segment / 2), centerY, front - thickness / 2, segment, height, thickness);
-      block(side * (doorWidth * 0.5 + 0.035), floor2 + doorHeight / 2, front + 0.012, 0.07, doorHeight, 0.135, frame);
+      block(side * (doorWidth * 0.5 + 0.035), floor + doorHeight / 2, front + 0.012, 0.07, doorHeight, 0.135, frame);
     }
-    const lintel = wallTop - floor2 - doorHeight;
+    const lintel = wallTop - floor - doorHeight;
     if (lintel > 0.04) block(0, wallTop - lintel / 2, front - thickness / 2, doorWidth, lintel, thickness, wallColor);
-    block(0, floor2 + doorHeight + 0.038, front + 0.014, doorWidth + 0.23, 0.092, 0.15, frame);
-    block(0, floor2 * 0.43, front + 0.16, doorWidth + 0.23, floor2 * 0.86, 0.32, style.base);
-    return { half, back, front, floor: floor2, doorWidth, doorHeight, solid, collision };
+    block(0, floor + doorHeight + 0.038, front + 0.014, doorWidth + 0.23, 0.092, 0.15, frame);
+    block(0, floor * 0.43, front + 0.16, doorWidth + 0.23, floor * 0.86, 0.32, style.base);
+    return { half, back, front, floor, doorWidth, doorHeight, solid, collision };
   }
   function fillGables(kit, room, eave, roofDepth, rise, color) {
     const { block } = kit;
@@ -37338,7 +37416,7 @@ void main() {
       frame,
       base: "#b5a08a"
     });
-    const { half, back, front, floor: floor2, collision, solid } = room;
+    const { half, back, front, floor, collision, solid } = room;
     const roomDepth = front - back;
     const middleZ = (front + back) / 2;
     roof({
@@ -37352,7 +37430,7 @@ void main() {
       sweep: 0.22
     });
     fillGables(kit, room, eave, roomDepth + 1.13, 1.45, wallColor);
-    const second = floor2 + 2.52;
+    const second = floor + 2.52;
     block(0, second, middleZ, house.width - 0.2, 0.17, roomDepth - 0.11, "#9b7551");
     for (const z of [front, back]) {
       block(0, second, z, house.width + 0.05, 0.15, 0.15, frame);
@@ -37364,7 +37442,7 @@ void main() {
       flowerBox(x, second + 0.71, front + 0.25, 0.83);
       windowAt(
         half * side,
-        floor2 + 1.08,
+        floor + 1.08,
         back + roomDepth * 0.48,
         0.82,
         0.87,
@@ -37384,9 +37462,9 @@ void main() {
     const porchFront = outerFront - 0.035;
     const porchDepth = porchFront - porchBack;
     const porchMiddle = (porchFront + porchBack) / 2;
-    block(0, floor2 * 0.34, porchMiddle, house.width - 0.12, floor2 * 0.68, porchDepth, "#bd9e7e");
-    const highY = floor2 + 2.83;
-    const lowY = floor2 + 2.3;
+    block(0, floor * 0.34, porchMiddle, house.width - 0.12, floor * 0.68, porchDepth, "#bd9e7e");
+    const highY = floor + 2.83;
+    const lowY = floor + 2.3;
     const slant = Math.atan2(highY - lowY, porchDepth);
     const strips = 14;
     const stripWidth = (house.width + 0.19) / strips;
@@ -37417,13 +37495,13 @@ void main() {
       const x = side * 1.67;
       const counterZ = porchFront - 0.56;
       const counterColor = side < 0 ? "#9c6c51" : "#ad815c";
-      solid(x, floor2 + 0.43, counterZ, stallWidth, 0.76, 0.72, counterColor);
-      block(x, floor2 + 0.845, counterZ, stallWidth + 0.12, 0.115, 0.8, "#c39a70");
-      block(x, floor2 + 0.52, counterZ + 0.381, stallWidth - 0.12, 0.36, 0.03, side < 0 ? "#63878a" : "#a76454");
+      solid(x, floor + 0.43, counterZ, stallWidth, 0.76, 0.72, counterColor);
+      block(x, floor + 0.845, counterZ, stallWidth + 0.12, 0.115, 0.8, "#c39a70");
+      block(x, floor + 0.52, counterZ + 0.381, stallWidth - 0.12, 0.36, 0.03, side < 0 ? "#63878a" : "#a76454");
       for (let rail = 0; rail < 3; rail++) {
-        block(x, floor2 + 0.42 + rail * 0.092, counterZ + 0.407, stallWidth - 0.26, 0.025, 0.023, "#cba57c");
+        block(x, floor + 0.42 + rail * 0.092, counterZ + 0.407, stallWidth - 0.26, 0.025, 0.023, "#cba57c");
       }
-      const top = floor2 + 0.902;
+      const top = floor + 0.902;
       if (side < 0) {
         makeBasket(kit, x - 0.42, top, counterZ, 0.46, ["#de9c54", "#eac172", "#b36b55"], 6);
         makeBasket(kit, x + 0.25, top, counterZ + 0.024, 0.55, ["#75926b", "#94a870", "#ddb26a"], 8);
@@ -37438,14 +37516,14 @@ void main() {
     }
     const boxX = half - 0.53;
     const boxZ = front - 0.48;
-    solid(boxX, floor2 + 0.18, boxZ, 0.65, 0.36, 0.58, "#a77d55");
-    makeBasket(kit, boxX, floor2 + 0.36, boxZ, 0.49, ["#d99865", "#e6bf73"], 6);
+    solid(boxX, floor + 0.18, boxZ, 0.65, 0.36, 0.58, "#a77d55");
+    makeBasket(kit, boxX, floor + 0.36, boxZ, 0.49, ["#d99865", "#e6bf73"], 6);
     const bedX = -half + 0.79;
     const bedZ = back + 1.03;
-    solid(bedX, floor2 + 0.25, bedZ, 1.02, 0.48, 1.79, "#9a704e");
-    block(bedX, floor2 + 0.48, bedZ + 0.19, 1.015, 0.18, 1.25, "#8c9e9d");
-    block(bedX, floor2 + 0.53, bedZ - 0.62, 0.73, 0.19, 0.36, "#e7cfaa");
-    block(bedX, floor2 + 0.54, bedZ + 0.57, 1.025, 0.045, 0.15, "#d3ad7e");
+    solid(bedX, floor + 0.25, bedZ, 1.02, 0.48, 1.79, "#9a704e");
+    block(bedX, floor + 0.48, bedZ + 0.19, 1.015, 0.18, 1.25, "#8c9e9d");
+    block(bedX, floor + 0.53, bedZ - 0.62, 0.73, 0.19, 0.36, "#e7cfaa");
+    block(bedX, floor + 0.54, bedZ + 0.57, 1.025, 0.045, 0.15, "#d3ad7e");
     return { collision };
   }
   function makeShed(kit) {
@@ -37460,13 +37538,13 @@ void main() {
       frame: timber2,
       base: "#b6a084"
     });
-    const { half, back, floor: floor2, doorWidth, collision, solid } = room;
+    const { half, back, floor, doorWidth, collision, solid } = room;
     const centerZ = (front + back) / 2;
     const siding = ["#ae905e", "#c2a06b", "#b2915f", "#c8a778", "#a78350", "#b49566"];
     for (const side of [-1, 1]) {
       const x = side * half;
       for (let z = back + 0.11; z < front - 0.05; z += 0.105) {
-        add("post", x, wallTop * 0.5 + 0.044, z, 0.07, wallTop - floor2 - 0.16, 0.067, pick(siding), [0, 0, side * 6e-3]);
+        add("post", x, wallTop * 0.5 + 0.044, z, 0.07, wallTop - floor - 0.16, 0.067, pick(siding), [0, 0, side * 6e-3]);
       }
       const start = doorWidth / 2 + 0.12;
       for (let offset = start; offset < half; offset += 0.122) {
@@ -37476,7 +37554,7 @@ void main() {
           wallTop * 0.5 + 0.052,
           front + 0.014,
           0.076,
-          wallTop - floor2 - 0.087,
+          wallTop - floor - 0.087,
           0.072,
           pick(siding),
           [0, 0, Math.sin(offset * 3.7) * 0.018]
@@ -37485,12 +37563,12 @@ void main() {
       for (const z of [back + 0.11, front - 0.02]) {
         add("post", side * (half - 0.08), wallTop * 0.47 + 0.03, z, 0.175, wallTop - 0.07, 0.18, timber2, [0, 0, side * 0.013]);
       }
-      for (const y of [floor2 + 0.32, wallTop - 0.27]) {
+      for (const y of [floor + 0.32, wallTop - 0.27]) {
         block(x, y, centerZ, 0.084, 0.074, front - back + 0.04, timber2);
         block(side * (half * 0.5 + doorWidth * 0.25), y, front + 0.061, half - doorWidth * 0.5, 0.078, 0.085, timber2);
       }
       const endX = (half - 0.16) * side;
-      beam(point(endX, floor2 + 0.36, front + 0.069), point((doorWidth * 0.5 + 0.13) * side, wallTop - 0.3, front + 0.082), 0.085, "#896a45");
+      beam(point(endX, floor + 0.36, front + 0.069), point((doorWidth * 0.5 + 0.13) * side, wallTop - 0.3, front + 0.082), 0.085, "#896a45");
     }
     roof({
       z: centerZ + 0.08,
@@ -37510,18 +37588,18 @@ void main() {
     }
     const bedX = -half + 0.6;
     const bedZ = back + 0.89;
-    solid(bedX, floor2 + 0.115, bedZ, 0.91, 0.23, 1.52, "#755840");
-    block(bedX, floor2 + 0.27, bedZ, 0.89, 0.12, 1.53, "#d6b884");
-    block(bedX, floor2 + 0.327, bedZ + 0.25, 0.87, 0.04, 0.96, "#9a9971");
-    block(bedX, floor2 + 0.383, bedZ - 0.54, 0.72, 0.18, 0.34, "#e5c796");
+    solid(bedX, floor + 0.115, bedZ, 0.91, 0.23, 1.52, "#755840");
+    block(bedX, floor + 0.27, bedZ, 0.89, 0.12, 1.53, "#d6b884");
+    block(bedX, floor + 0.327, bedZ + 0.25, 0.87, 0.04, 0.96, "#9a9971");
+    block(bedX, floor + 0.383, bedZ - 0.54, 0.72, 0.18, 0.34, "#e5c796");
     for (let thread = 0; thread < 5; thread++) {
-      block(bedX - 0.35 + thread * 0.172, floor2 + 0.351, bedZ + 0.254, 0.017, 0.015, 0.925, "#b8ae7d");
+      block(bedX - 0.35 + thread * 0.172, floor + 0.351, bedZ + 0.254, 0.017, 0.015, 0.925, "#b8ae7d");
     }
     const stoolX = half - 0.53;
-    solid(stoolX, floor2 + 0.17, back + 0.52, 0.44, 0.34, 0.42, timber2);
-    block(stoolX, floor2 + 0.36, back + 0.52, 0.51, 0.077, 0.47, "#bb915e");
-    add("post", stoolX, floor2 + 0.506, back + 0.52, 0.24, 0.23, 0.23, "#d3945c");
-    add("post", stoolX, floor2 + 0.637, back + 0.52, 0.163, 0.04, 0.16, "#bc8153");
+    solid(stoolX, floor + 0.17, back + 0.52, 0.44, 0.34, 0.42, timber2);
+    block(stoolX, floor + 0.36, back + 0.52, 0.51, 0.077, 0.47, "#bb915e");
+    add("post", stoolX, floor + 0.506, back + 0.52, 0.24, 0.23, 0.23, "#d3945c");
+    add("post", stoolX, floor + 0.637, back + 0.52, 0.163, 0.04, 0.16, "#bc8153");
     return { collision };
   }
   function buildLittleHome(kit, id) {
@@ -38122,11 +38200,11 @@ void main() {
     const { west, east, north, south } = marketSquare;
     const floorMaterial = standard2({ color: "#b7aa8c", polygonOffset: true, polygonOffsetFactor: -1 });
     function pavingStrip(x, z, w, d) {
-      const floor2 = new Mesh(new PlaneGeometry(w, d), floorMaterial);
-      floor2.rotation.x = -Math.PI / 2;
-      floor2.position.set(x, groundHeight2(x, z) + 0.029, z);
-      floor2.receiveShadow = true;
-      plaza.add(floor2);
+      const floor = new Mesh(new PlaneGeometry(w, d), floorMaterial);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(x, groundHeight2(x, z) + 0.029, z);
+      floor.receiveShadow = true;
+      plaza.add(floor);
     }
     pavingStrip((west + east) / 2, (north + south) / 2, east - west, south - north);
     pavingStrip(34, 10.96, 3.15, 1.08);
@@ -38275,6 +38353,7 @@ void main() {
   var fishMarket = Object.freeze({ fullPriceCount: 5, surplusRate: 0.35 });
   var fishBasketCapacity = 12;
   var cropFertilizer = Object.freeze({ energy: 2, growthTimeMultiplier: 0.75 });
+  var cityHomeWearMilliseconds = 24 * 60 * 60 * 1e3;
   var landMarket = Object.freeze({
     sizes: Object.freeze([2, 3, 4, 5]),
     legacySize: 3,
@@ -38296,6 +38375,8 @@ void main() {
   var plotPurpose = (plot) => plot?.purpose ?? "field";
   var plotResaleValue = (plot) => plot?.resale ?? landMarket.legacyResale;
   var paddockCapacity = (plot) => plotPurpose(plot) === "paddock" ? landMarket.paddockCapacities[plotWidth(plot)] ?? 0 : 0;
+  var fencePrice = (size) => 4 * size * landMarket.fencePerMeter;
+  var resalePrice = (paid) => Math.floor(paid * landMarket.resaleRate);
   function plotsOverlap(first, second) {
     const combinedHalf = (plotWidth(first) + plotWidth(second)) / 2;
     return Math.abs(first.x - second.x) < combinedHalf && Math.abs(first.z - second.z) < combinedHalf;
@@ -38311,9 +38392,16 @@ void main() {
     const marketDistance = Math.hypot(Math.max(0, west - x, x - east), Math.max(0, north - z, z - south));
     const avenuePremium = landMarket.avenuePremium * Math.max(0, 1 - avenueDistance / landMarket.avenueReach);
     const marketPremium = landMarket.marketPremium * Math.max(0, 1 - marketDistance / landMarket.marketReach);
-    const fenceCost = purpose === "paddock" ? 4 * size * landMarket.fencePerMeter : 0;
-    const price = Math.round(size * size * landMarket.basePerArea * (1 + avenuePremium + marketPremium) + fenceCost);
-    return { price, resale: Math.floor(price * landMarket.resaleRate), capacity: paddockCapacity(plot) };
+    const fenceCost = purpose === "paddock" ? fencePrice(size) : 0;
+    const landPrice = Math.round(size * size * landMarket.basePerArea * (1 + avenuePremium + marketPremium));
+    const price = landPrice + fenceCost;
+    return { price, resale: resalePrice(price), capacity: paddockCapacity(plot) };
+  }
+  function quoteYardFence(plot) {
+    const size = plotWidth(plot);
+    const price = fencePrice(size);
+    const paid = (plot.price ?? landMarket.legacyPrice) + price;
+    return { size, price, paid, resale: resalePrice(paid), capacity: landMarket.paddockCapacities[size] };
   }
 
   // demos/anheli-module-yard/yard-home-sites.js
@@ -38947,6 +39035,70 @@ void main() {
     group.add(surface);
     batches(group, new DodecahedronGeometry(1, 0), standard({ flatShading: true }), stones);
   }
+  function addLakesideLanterns(group) {
+    const posts = [], frames = [], panes = [], positions = [], colors = [], indices = [];
+    const glow = new Color("#ffb45c");
+    const ringSteps = 16, radii = [0, 0.32, 0.65, 1], alpha = [0.32, 0.23, 0.09, 0];
+    for (const index of [2, 4, 6, 7, 9, 11, 13, 15]) {
+      const [roadX, roadZ] = farBankTrail[index];
+      const [beforeX, beforeZ] = farBankTrail[index - 1];
+      const [afterX, afterZ] = farBankTrail[index + 1];
+      const length = Math.hypot(afterX - beforeX, afterZ - beforeZ);
+      const x = roadX + (afterZ - beforeZ) / length * 1.48;
+      const z = roadZ - (afterX - beforeX) / length * 1.48;
+      const y = groundHeight(x, z);
+      posts.push([x, y + 0.81, z, 0.126, 1.62, 0.126, 0, "#80604a"]);
+      for (const height of [1.6, 1.99]) frames.push([x, y + height, z, 0.36, 0.12, 0.36, 0.12, "#654b3d"]);
+      panes.push([x, y + 1.8, z, 0.25, 0.31, 0.25, 0.12, "#fff1c3"]);
+      const start = positions.length / 3;
+      for (const [ring, radius] of radii.entries()) {
+        for (let step = 0; step < ringSteps; step++) {
+          const angle = step / ringSteps * TAU3;
+          const px2 = x + Math.cos(angle) * radius * 3.55, pz2 = z + Math.sin(angle) * radius * 3.55;
+          positions.push(px2, groundHeight(px2, pz2) + 0.074, pz2);
+          colors.push(glow.r, glow.g, glow.b, alpha[ring]);
+          if (!ring) continue;
+          const inner = start + (ring - 1) * ringSteps, outer = inner + ringSteps, next = (step + 1) % ringSteps;
+          indices.push(inner + step, outer + next, outer + step, inner + step, inner + next, outer + next);
+        }
+      }
+    }
+    const box = new BoxGeometry();
+    const postsMaterial = standard();
+    const paneMaterial = standard({ emissive: "#ffbd70", emissiveIntensity: 0 });
+    const wood = batches(group, box, postsMaterial, [...posts, ...frames]);
+    const glass = batches(group, box, paneMaterial, panes);
+    const geometry2 = new BufferGeometry();
+    geometry2.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    geometry2.setAttribute("color", new Float32BufferAttribute(colors, 4));
+    geometry2.setIndex(indices);
+    const glowMaterial = new MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      toneMapped: false
+    });
+    const groundGlow = new Mesh(geometry2, glowMaterial);
+    groundGlow.visible = false;
+    group.add(groundGlow);
+    return {
+      setLevel(level) {
+        groundGlow.visible = level > 0.01;
+        glowMaterial.opacity = level;
+        paneMaterial.emissiveIntensity = level * 1.6;
+      },
+      dispose() {
+        wood.dispose();
+        glass.dispose();
+        box.dispose();
+        postsMaterial.dispose();
+        paneMaterial.dispose();
+        geometry2.dispose();
+        glowMaterial.dispose();
+      }
+    };
+  }
   function addLakesideHomes(group, createCanvas) {
     const stoneGeometry = new BoxGeometry();
     const stoneMaterial = standard({ color: "#9d957a" });
@@ -39083,6 +39235,7 @@ void main() {
     addRuiliStreet({ group, groundHeight, avenueZ, random: randomSource2(38265), standard, batches, createCanvas });
     addStoneWalk(group, random);
     addLakesideRoad(group, randomSource2(4574));
+    const lakesideLanterns = addLakesideLanterns(group);
     addLakeBank({ group, random: randomSource2(4515), standard, batches, groundHeight, shorePoint, pathGap: trailGap, waterLevel: lake.level });
     addWaterlineStones(group, randomSource2(4526));
     addAvenueMarker(group, groundHeight, createCanvas);
@@ -39172,12 +39325,17 @@ void main() {
     setSeason("spring");
     return {
       group,
+      groundSurfaces: [terrain.mesh, waterSurface.surface],
       water,
       animateLake: waterSurface.animate,
       setMeadowPlots: meadow.setMeadowPlots,
       setSeason,
       setClaimedHomeSites: lakesideHomes.setClaimedHomeSites,
-      disposeLakesideHomes: lakesideHomes.dispose
+      setLanternLevel: lakesideLanterns.setLevel,
+      disposeLakeside() {
+        lakesideLanterns.dispose();
+        lakesideHomes.dispose();
+      }
     };
   }
 
@@ -40216,6 +40374,7 @@ void main() {
     const openedAt = clock();
     const stockedSpecies = Object.keys(livestockTypes).filter((id) => livestockTypes[id].product);
     const cropIds = Object.keys(crops);
+    const fishIds = Object.keys(fishCatalog);
     const inventory = (keys, source) => Object.fromEntries(keys.map((id) => [id, counter(source?.[id]) ? source[id] : 0]));
     function initialProfile(openYard) {
       const defaultHomes = openYard ? Object.keys(homePrices).filter((id) => homePrices[id] === 0) : [];
@@ -40226,7 +40385,8 @@ void main() {
         nextPlotId: 1,
         plots: [],
         crops: inventory(cropIds),
-        fish: inventory(Object.keys(fishCatalog)),
+        fish: inventory(fishIds),
+        discoveredFish: [],
         seeds: inventory(cropIds),
         feed: inventory(stockedSpecies),
         goods: inventory(stockedSpecies),
@@ -40240,7 +40400,8 @@ void main() {
         homeRecords: Object.fromEntries(defaultHomes.map((id) => [id, { maintainedAt: openedAt }])),
         construction: null,
         usedHomes: {},
-        playerName: defaultPlayerName
+        playerName: defaultPlayerName,
+        marketHelpClaimed: false
       };
     }
     let temporary = !storage;
@@ -40282,6 +40443,9 @@ void main() {
         if (strict && homesteadOwned && !homeSite) return null;
         const homeSiteId = homesteadOwned ? homeSite?.id ?? "yard" : "yard";
         const homeSitePrice = homesteadOwned ? counter(saved.homeSitePrice) && saved.homeSitePrice > 0 ? saved.homeSitePrice : homeSite?.price ?? homesteadPrice : 0;
+        const fish2 = inventory(fishIds, saved.fish);
+        const discoveries = new Set(Array.isArray(saved.discoveredFish) ? saved.discoveredFish : []);
+        const discoveredFish = fishIds.filter((id) => fish2[id] > 0 || discoveries.has(id));
         return {
           ...initial,
           coins: saved.coins,
@@ -40290,7 +40454,8 @@ void main() {
           nextPlotId: validPlots ? saved.nextPlotId : initial.nextPlotId,
           plots,
           crops: inventory(cropIds, saved.crops),
-          fish: inventory(Object.keys(fishCatalog), saved.fish),
+          fish: fish2,
+          discoveredFish,
           seeds: inventory(cropIds, saved.seeds),
           feed: inventory(stockedSpecies, saved.feed),
           goods: inventory(stockedSpecies, saved.goods),
@@ -40304,6 +40469,7 @@ void main() {
           homeRecords,
           usedHomes,
           playerName: normalizePlayerName(saved.playerName) || defaultPlayerName,
+          marketHelpClaimed: saved.marketHelpClaimed === true,
           construction: validProject ? { id: project.id, startedAt: project.startedAt, readyAt: project.readyAt } : null
         };
       }
@@ -40550,19 +40716,24 @@ void main() {
         "\u5DF2\u5582 " + portions + " \u53EA\uFF0C" + cost + "\uFF0C\u7EA6 " + type.seconds + " \u79D2\u540E\u53EF\u6536" + type.product + "\u3002"
       );
     }
-    function buySupply(inventoryName, id, name, price) {
-      if (!city || !price) return "\u96C6\u5E02\u76EE\u524D\u6CA1\u6709\u8FD9\u79CD\u8D27\u7269\u3002";
-      if (state.coins < price) return "\u8D2D\u4E70" + name + "\u9700\u8981 " + price + " \u5B89\u5E01\u3002";
-      const items = { ...state[inventoryName], [id]: state[inventoryName][id] + 1 };
-      return commit({ ...state, [inventoryName]: items, coins: state.coins - price }, "\u4E70\u5165\u4E00\u4EFD" + name + "\uFF0C\u82B1\u8D39 " + price + " \u5B89\u5E01\u3002");
+    function buySupply(inventoryName, id, name, unitPrice, quantity) {
+      if (!city || !unitPrice) return "\u96C6\u5E02\u76EE\u524D\u6CA1\u6709\u8FD9\u79CD\u8D27\u7269\u3002";
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 12) return "\u6BCF\u6B21\u53EF\u8D2D\u4E70 1 \u81F3 12 \u4EFD\u3002";
+      const price = unitPrice * quantity;
+      const amount = quantity === 1 ? "\u4E00\u4EFD" : quantity + " \u4EFD";
+      if (state.coins < price) return "\u8D2D\u4E70" + (quantity === 1 ? "" : amount) + name + "\u9700\u8981 " + price + " \u5B89\u5E01\u3002";
+      const stock = state[inventoryName][id] + quantity;
+      if (!counter(stock)) return "\u80CC\u7BD3\u91CC\u5DF2\u7ECF\u6709\u8DB3\u591F\u7684" + name + "\u3002";
+      const items = { ...state[inventoryName], [id]: stock };
+      return commit({ ...state, [inventoryName]: items, coins: state.coins - price }, "\u4E70\u5165" + amount + name + "\uFF0C\u82B1\u8D39 " + price + " \u5B89\u5E01\u3002");
     }
-    function buySeed(id) {
+    function buySeed(id, quantity = 1) {
       const crop2 = knownCrop(id) ? crops[id] : null;
-      return buySupply("seeds", id, (crop2?.name ?? "") + "\u79CD\u5B50", crop2?.price);
+      return buySupply("seeds", id, (crop2?.name ?? "") + "\u79CD\u5B50", crop2?.price, quantity);
     }
-    function buyFeed(species3) {
+    function buyFeed(species3, quantity = 1) {
       const type = known(species3) ? livestockTypes[species3] : null;
-      return buySupply("feed", species3, (type?.name ?? "") + "\u7684\u9972\u6599", type?.feedPrice);
+      return buySupply("feed", species3, (type?.name ?? "") + "\u7684\u9972\u6599", type?.feedPrice, quantity);
     }
     function sellGoods() {
       const value = stockedSpecies.reduce((sum, id) => sum + state.goods[id] * livestockTypes[id].value, 0);
@@ -40601,6 +40772,27 @@ void main() {
     function updatePlot(plot, changes, updates, message) {
       const plots = state.plots.map((record) => record === plot ? { ...record, ...changes } : record);
       return commit({ ...state, ...updates, plots }, message);
+    }
+    function fenceQuote(plotId) {
+      const plot = state.plots.find((record) => record.id === plotId);
+      if (!city || !plot) return { valid: false, reason: "\u5148\u9009\u62E9\u4E00\u5757\u81EA\u6709\u7A7A\u7530\u3002" };
+      if (plotPurpose(plot) === "paddock") return { valid: false, reason: "\u8FD9\u91CC\u5DF2\u7ECF\u6709\u7BF1\u7B06\u4E86\u3002" };
+      if (plot.crop !== null) return { valid: false, reason: "\u8FD9\u5757\u7530\u8FD8\u6709\u4F5C\u7269\uFF0C\u6536\u83B7\u540E\u53EF\u4EE5\u5EFA\u7BF1\u7B06\u3002" };
+      const terms = quoteYardFence(plot);
+      if (!counter(terms.paid)) return { valid: false, reason: "\u6682\u65F6\u4E0D\u80FD\u7ED3\u7B97\u5730\u5757\u3002" };
+      return { valid: true, reason: "", ...terms };
+    }
+    function buildFence(plotId) {
+      const quote = fenceQuote(plotId);
+      if (!quote.valid) return quote.reason;
+      if (state.coins < quote.price) return "\u5EFA\u7BF1\u7B06\u9700\u8981 " + quote.price + " \u5B89\u5E01\u3002";
+      const plot = state.plots.find((record) => record.id === plotId);
+      return updatePlot(
+        plot,
+        { size: quote.size, purpose: "paddock", price: quote.paid, resale: quote.resale },
+        { coins: state.coins - quote.price },
+        "\u5DF2\u5EFA\u597D\u7BF1\u7B06\uFF0C\u82B1\u8D39 " + quote.price + " \u5B89\u5E01\uFF0C\u53EF\u517B " + quote.capacity + " \u53EA\u52A8\u7269\u3002"
+      );
     }
     function sellPlot(plotId) {
       const plot = state.plots.find((record) => record.id === plotId);
@@ -40692,7 +40884,8 @@ void main() {
       if (!knownFish(id)) return "\u8FD8\u6CA1\u6709\u9493\u5230\u9C7C\u3002";
       if (fishBasket().full) return "\u9C7C\u7BD3\u6EE1\u4E86\uFF0C\u5148\u5356\u6389\u4E00\u4E9B\u9C7C\u518D\u7EE7\u7EED\u9493\u3002";
       const fish2 = { ...state.fish, [id]: state.fish[id] + 1 };
-      return commit({ ...state, fish: fish2 }, "\u9493\u5230\u4E00\u6761" + fishCatalog[id].name + "\uFF0C\u653E\u8FDB\u4E86\u9C7C\u7BD3\u3002");
+      const discoveredFish = state.discoveredFish.includes(id) ? state.discoveredFish : [...state.discoveredFish, id];
+      return commit({ ...state, fish: fish2, discoveredFish }, "\u9493\u5230\u4E00\u6761" + fishCatalog[id].name + "\uFF0C\u653E\u8FDB\u4E86\u9C7C\u7BD3\u3002");
     }
     function fishQuote(id, now = clock()) {
       if (id !== void 0 && !knownFish(id) || !counter(now)) return null;
@@ -40725,9 +40918,11 @@ void main() {
     }
     function eat() {
       if (state.energy === 100) return "\u4F53\u529B\u5DF2\u7ECF\u6EE1\u4E86\u3002";
-      const foodId = stapleCrops.find((id) => state.crops[id] > 0);
+      const missingEnergy = 100 - state.energy;
+      const freeMealEnergy = 12;
+      const foodId = missingEnergy > freeMealEnergy ? stapleCrops.find((id) => state.crops[id] > 0) : void 0;
       const food = crops[foodId];
-      const energy = Math.min(100, state.energy + (food?.energy ?? 12));
+      const energy = Math.min(100, state.energy + (food?.energy ?? freeMealEnergy));
       const restored = energy - state.energy;
       if (!food) return commit({ ...state, energy }, "\u559D\u4E86\u4E00\u7897\u514D\u8D39\u6742\u7CAE\u7CA5\uFF0C\u6062\u590D " + restored + " \u70B9\u4F53\u529B\u3002");
       return commit(
@@ -40736,7 +40931,8 @@ void main() {
       );
     }
     function homeCondition(record, now) {
-      const wear = record ? Math.max(0, Math.floor((now - record.maintainedAt) / homeWearMilliseconds)) : 0;
+      const wearInterval = cityMarket ? cityHomeWearMilliseconds : homeWearMilliseconds;
+      const wear = record ? Math.max(0, Math.floor((now - record.maintainedAt) / wearInterval)) : 0;
       return Math.max(minimumCondition, 100 - wear);
     }
     function homeSiteQuote(siteId = state.homeSiteId) {
@@ -41018,6 +41214,7 @@ void main() {
       return city?.receipts.map((receipt) => ({ ...receipt })) ?? [];
     }
     function marketHelpAmount() {
+      if (city && state.marketHelpClaimed) return 0;
       if (state.animals.some((animal) => {
         const type = livestockTypes[animal.species];
         return type.product && (animal.fedAt > 0 || (city ? state.feed[animal.species] > 0 : state.coins >= type.feedPrice));
@@ -41028,8 +41225,12 @@ void main() {
     }
     function marketHelp() {
       const amount = marketHelpAmount();
+      if (city && state.marketHelpClaimed) return "\u5DF2\u9886\u8FC7\u5F00\u8352\u8865\u52A9\u3002\u8FD8\u53EF\u4EE5\u53BB\u6E56\u8FB9\u9493\u9C7C\u3002";
       if (!amount) return "\u8FD8\u6709\u8D44\u91D1\u6216\u4EA7\u51FA\u53EF\u4EE5\u7EE7\u7EED\u7ECF\u8425\u3002";
-      return commit({ ...state, coins: state.coins + amount }, "\u9886\u5230 " + amount + " \u5B89\u5E01\u5F00\u8352\u8865\u52A9\uFF0C\u53EF\u4EE5\u7EE7\u7EED\u79CD\u7530\u4E86\u3002");
+      return commit(
+        { ...state, coins: state.coins + amount, marketHelpClaimed: state.marketHelpClaimed || Boolean(city) },
+        "\u9886\u5230 " + amount + " \u5B89\u5E01\u5F00\u8352\u8865\u52A9\uFF0C\u53EF\u4EE5\u7EE7\u7EED\u79CD\u7530\u4E86\u3002"
+      );
     }
     function snapshot() {
       return {
@@ -41038,6 +41239,7 @@ void main() {
         plots: state.plots.map((plot) => ({ ...plot })),
         crops: { ...state.crops },
         fish: { ...state.fish },
+        discoveredFish: [...state.discoveredFish],
         fishSales: state.fishSales && { ...state.fishSales },
         seeds: { ...state.seeds },
         feed: { ...state.feed },
@@ -41063,6 +41265,8 @@ void main() {
       landQuote,
       buyPlot,
       sellPlot,
+      fenceQuote,
+      buildFence,
       plant,
       waterPlot,
       fertilizePlot,
@@ -41111,6 +41315,9 @@ void main() {
       },
       get fish() {
         return state.fish;
+      },
+      get discoveredFish() {
+        return [...state.discoveredFish];
       },
       get fishBasket() {
         return fishBasket();
@@ -41605,7 +41812,6 @@ void main() {
   var cursor = new Vector2();
   var point2 = new Vector3();
   var target = new Vector3();
-  var floor = new Plane(new Vector3(0, 1, 0));
   var colorSpace = SRGBColorSpace;
   var fishingActive = (cast) => cast?.phase === "waiting" || cast?.phase === "bite";
   var skyStops = [
@@ -41757,6 +41963,25 @@ void main() {
     const woodland = createWoodland(garden, { createCanvas, survival });
     scene.add(woodland.group);
     const fields = createFields(scene, groundHeight, surveySurfaceHeight);
+    const lanternBox = new BoxGeometry();
+    const lanternFrame = new MeshStandardMaterial({ color: "#674d3a", roughness: 0.92 });
+    const lanternGlass = new MeshStandardMaterial({ color: "#efce98", emissive: "#ffbd70", emissiveIntensity: 0 });
+    const homeLanterns = Array.from({ length: 2 }, () => {
+      const lantern = new Group();
+      lantern.visible = false;
+      for (const [y, span, height2, material2] of [[-0.19, 0.34, 0.1, lanternFrame], [0.19, 0.34, 0.1, lanternFrame], [0, 0.25, 0.28, lanternGlass]]) {
+        const mesh2 = new Mesh(lanternBox, material2);
+        mesh2.position.y = y;
+        mesh2.scale.set(span, height2, span);
+        lantern.add(mesh2);
+      }
+      const light = new PointLight("#ffb561", 0, 7, 2);
+      light.visible = false;
+      light.position.set(0, 0.14, 0.58);
+      lantern.add(light);
+      scene.add(lantern);
+      return { lantern, light };
+    });
     let visibleSeason;
     function updateSky(day) {
       if (day.season !== visibleSeason) {
@@ -41772,6 +41997,13 @@ void main() {
       lights.sunlight.color.copy(before.sun).lerp(after.sun, blend);
       lights.ambient.intensity = MathUtils.lerp(before.fill, after.fill, blend);
       lights.sunlight.intensity = MathUtils.lerp(before.key, after.key, blend);
+      const lanternLevel = 1 - MathUtils.smoothstep(lights.sunlight.intensity, 0.7, 1.92);
+      woodland.setLanternLevel(lanternLevel);
+      lanternGlass.emissiveIntensity = 1.65 * lanternLevel;
+      for (const { light } of homeLanterns) {
+        light.visible = lanternLevel > 0.01;
+        light.intensity = 20 * lanternLevel;
+      }
     }
     const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 115);
     let shadowRegion = "yard";
@@ -41858,6 +42090,7 @@ void main() {
     }
     function setHouse(id, site) {
       if (house) scene.remove(house);
+      placeHomeLantern(homeLanterns[0].lantern, id, site);
       if (id === null) {
         house = null;
         houseBounds = null;
@@ -41871,10 +42104,21 @@ void main() {
     }
     function setOtherHouse(id, site) {
       if (otherHouse) scene.remove(otherHouse);
+      placeHomeLantern(homeLanterns[1].lantern, id, site);
       otherHouse = id ? houseModel(id).clone() : null;
       if (otherHouse) placeHouse(otherHouse, site, otherSignAnchor);
       renderer.shadowMap.needsUpdate = true;
       return otherHouse?.userData.collision ?? [];
+    }
+    function placeHomeLantern(lantern, id, site) {
+      lantern.visible = Boolean(id && site.id?.startsWith("lake-"));
+      if (!lantern.visible) return;
+      const { door } = houseChoices.find((choice) => choice.id === id);
+      lantern.position.set(
+        site.x + door.x + door.width / 2 + 0.32,
+        groundHeight(site.x, site.z) + door.y + door.height * 0.84,
+        site.z + door.z + 0.15
+      );
     }
     function placeHouse(model, site, sign2) {
       model.position.set(site.x, groundHeight(site.x, site.z), site.z);
@@ -41989,13 +42233,8 @@ void main() {
     function pickGround(x, y) {
       cursor.set(x / width * 2 - 1, 1 - y / height * 2);
       ray.setFromCamera(cursor, camera);
-      floor.constant = 0;
-      if (!ray.ray.intersectPlane(floor, point2)) return null;
-      for (let i = 0; i < 3; i++) {
-        floor.constant = -groundHeight(point2.x, point2.z);
-        ray.ray.intersectPlane(floor, point2);
-      }
-      return { x: point2.x, z: point2.z };
+      const [hit] = ray.intersectObjects(woodland.groundSurfaces, false);
+      return hit ? { x: hit.point.x, z: hit.point.z } : null;
     }
     function hitSheep(x, y, width2) {
       let picked = null;
@@ -42202,7 +42441,10 @@ void main() {
         playerNameplate.dispose();
         homeNameplate.dispose();
         otherNameplate.dispose();
-        woodland.disposeLakesideHomes();
+        lanternBox.dispose();
+        lanternFrame.dispose();
+        lanternGlass.dispose();
+        woodland.disposeLakeside();
         renderer.dispose();
       },
       setClaimedHomeSites: woodland.setClaimedHomeSites,
@@ -42292,6 +42534,7 @@ void main() {
   var clamp2 = (value, min, max) => Math.min(max, Math.max(min, value));
   var distance2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   var yardArrival = { x: -2.95, z: 3.4 };
+  var northBank = { x: -15.6, z: -20.6 };
   var directions = /* @__PURE__ */ new Map([
     ["arrowup", [0, -1]],
     ["w", [0, -1]],
@@ -42496,9 +42739,10 @@ void main() {
       const buy = button("livestockBuy", "\u4E70\u5165 " + type.price, () => livestockTrade(() => livestock2.buy(species3, trading() ? void 0 : localPaddockId())));
       const sell = button("livestockSell", "\u5356\u51FA " + type.resale, () => livestockTrade(() => livestock2.sell(species3, player.mountedId, trading() ? void 0 : localPaddockId())));
       const feed = type.product ? button("livestockFeed", "\u4E70\u9972\u6599 " + type.feedPrice, () => marketTrade(() => livestock2.buyFeed(species3))) : null;
+      const feedPack = type.product ? button("livestockFeedPack", "\u9972\u6599\xD73", () => marketTrade(() => livestock2.buyFeed(species3, 3))) : null;
       const care = type.product ? button("livestockCare", "\u5582\u517B / \u6536\u53D6", () => nearPen() ? livestock2.care(species3, Date.now(), localPaddockId()) : "\u8BF7\u5230\u56F4\u680F\u9644\u8FD1\u7167\u6599\u7272\u755C\u3002") : null;
       inventory.append(row);
-      marketRows.set(species3, { type, title, subtitle, buy, sell, feed, care });
+      marketRows.set(species3, { type, title, subtitle, buy, sell, feed, feedPack, care });
     }
     function trading() {
       return openMarket && inMarket(player.x, player.z);
@@ -42533,8 +42777,9 @@ void main() {
         row.buy.disabled = !canTrade || livestock2.coins < row.type.price || (trading() ? livestock2.animalSlotsAvailable : free) <= 0;
         row.sell.disabled = !canTrade || !owned.some((animal) => animal.id !== player.mountedId);
         if (row.feed) {
-          row.feed.hidden = !trading();
+          row.feed.hidden = row.feedPack.hidden = !trading();
           row.feed.disabled = !trading() || livestock2.coins < row.type.feedPrice;
+          row.feedPack.disabled = !trading() || livestock2.coins < row.type.feedPrice * 3;
         }
         if (row.care) {
           row.care.hidden = !atPen || !owned.length;
@@ -42550,14 +42795,16 @@ void main() {
     const actions = new Map([...document2.querySelectorAll("[data-action]")].map((button) => [button.dataset.action, button]));
     const action = (id) => actions.get(id);
     const housingPanel = get("housing-panel");
+    const housingTitles = { home: "\u5B89\u5BB6", site: "\u53EA\u4E70\u5B85\u5730", estate: "\u8D2D\u4E70\u73B0\u623F", house: "\u9009\u5730\u5EFA\u623F" };
     function setHousing(mode) {
       if (housingMode !== mode) get("housing-result").textContent = "";
       housingMode = mode;
       housingPanel.open = Boolean(mode);
       housingPanel.dataset.mode = mode;
       housingPanel.hidden = !mode && !openMarket;
-      get("housing-title").textContent = mode === "site" ? "\u5B85\u57FA\u5730" : mode === "estate" ? "\u4E70\u623F" : mode === "house" ? "\u5EFA\u623F\u4E0E\u5347\u7EA7" : "\u4F4F\u5B85";
+      get("housing-title").textContent = housingTitles[mode] ?? "\u4F4F\u5B85";
       action("housing-close").hidden = !mode;
+      action("housing-back").hidden = !mode || mode === "home";
       if (mode) housingPanel.scrollIntoView({ block: "nearest" });
     }
     const plotPicker = get("plot-picker"), cropPicker = get("crop-picker");
@@ -42584,10 +42831,19 @@ void main() {
       const destination2 = action("market");
       const goingToMarket = publicRoute?.target === marketCenter;
       destination2.textContent = goingToMarket ? "\u53D6\u6D88\u524D\u5F80" : openMarket ? "\u79BB\u5F00\u96C6\u5E02" : near ? "\u901B\u96C6\u5E02" : "\u53BB\u96C6\u5E02";
+      const routeLabel = get("route-status");
+      const routeText = publicRoute?.name ? "\u524D\u5F80" + publicRoute.name + " \xB7 \u7EA6 " + Math.max(1, Math.ceil(publicRoute.waypoints.reduce(
+        (length, point3, index) => length + distance2(point3, publicRoute.waypoints[index - 1] ?? player),
+        0
+      ) / 5) * 5) + " \u6B65" : "";
+      if (routeLabel.textContent !== routeText) routeLabel.textContent = routeText;
+      routeLabel.hidden = !routeText;
+      action("route-cancel").hidden = !publicRoute?.name;
+      action("field-route").hidden = !livestock2.plots.some((plot) => plotPurpose(plot) === "field");
       const homeRoute = action("home-route");
       const homeFront = homeSiteById(livestock2.homeSiteId)?.front ?? yardArrival;
       const goingHome = publicRoute?.target === homeFront;
-      homeRoute.hidden = player.x <= 18 && player.z >= -9 && !goingHome;
+      homeRoute.hidden = !goingHome && (livestock2.homesteadOwned ? distance2(player, homeFront) < 6 : player.x <= 18 && player.z >= -9);
       homeRoute.textContent = goingHome ? "\u53D6\u6D88\u8FD4\u56DE" : "\u56DE\u5BB6";
       storefront.open = openMarket;
       housingPanel.hidden = !housingMode && !openMarket;
@@ -42613,9 +42869,9 @@ void main() {
       const stage = cropStage(plot, now);
       const growth = plot?.crop ? crops[plot.crop].seconds * (plot.fertilized ? cropFertilizer.growthTimeMultiplier : 1) : 0;
       const seconds = stage === "growing" ? Math.ceil((plot.wateredAt + growth * 1e3 - now) / 1e3) : 0;
-      const text = plot ? plotLabels[stage] + (seconds ? " \xB7 \u7EA6 " + seconds + " \u79D2\u6210\u719F" : "") : "\u70B9\u300C\u4E70\u5730\u300D\u8D2D\u4E70\u7530\u5730\u3002";
+      const text = plot ? plotLabels[stage] + (seconds ? " \xB7 \u7EA6 " + seconds + " \u79D2\u6210\u719F" : "") : "\u5728\u300C\u5B89\u5BB6\u300D\u91CC\u70B9\u300C\u4E70\u7530\u300D\u3002";
       if (plotStatus.textContent !== text) plotStatus.textContent = text;
-      action("buy-seed").hidden = !trading();
+      action("buy-seed").hidden = action("buy-seed-pack").hidden = !trading();
       action("sow").hidden = trading() || surveying || !plot || stage !== "empty";
       action("sow").disabled = !livestock2.seeds[cropPicker.value] || livestock2.energy < 4;
       action("irrigate").hidden = trading() || surveying || stage !== "dry";
@@ -42632,6 +42888,8 @@ void main() {
       const crop2 = crops[cropPicker.value];
       action("buy-seed").textContent = "\u4E70\u79CD\u5B50 " + crop2.price + " \u5B89\u5E01";
       action("buy-seed").disabled = !trading() || livestock2.coins < crop2.price;
+      action("buy-seed-pack").textContent = "\u4E703\u4EFD \xB7 " + crop2.price * 3 + " \u5B89\u5E01";
+      action("buy-seed-pack").disabled = !trading() || livestock2.coins < crop2.price * 3;
       get("crop-price").textContent = "\u79CD\u5B50 " + (livestock2.seeds[cropPicker.value] ?? 0) + " \u4EFD \xB7 \u6D47\u6C34\u540E " + crop2.seconds + " \u79D2 \xB7 \u6536\u6210\u503C " + crop2.value * cropYieldForPlot(plot, crop2) + " \u5B89\u5E01";
       showHousePrice(now);
     }
@@ -42683,17 +42941,27 @@ void main() {
       return { ...quote, valid: !quote.reason };
     }
     function refreshLand(result = "") {
-      get("land-survey").open = surveying;
-      get("land-survey").hidden = !surveying;
+      const panel = get("land-survey");
+      panel.open = surveying;
+      panel.hidden = !surveying;
+      panel.dataset.purpose = landPurpose;
       get("land-legend").textContent = "\u7EFF\u53EF\u4E70 \xB7 \u84DD\u5DF2\u62E5\u6709 \xB7 \u7070\u7EA2\u4E0D\u53EF\u4E70";
       const buy = action("buy-plot"), sell = action("sell-plot");
-      action("land-kind").textContent = landPurpose === "field" ? "\u7528\u9014 \xB7 \u7530\u5730" : "\u7528\u9014 \xB7 \u56F4\u680F";
+      const fence2 = action("build-fence"), paddockMode = landPurpose === "paddock";
+      const owned = selectedSpot?.owned ? livestock2.plots.find((plot) => plot.id === selectedSpot.id) : null;
+      const enclosure = owned && plotPurpose(owned) === "paddock";
+      const fenceQuote = paddockMode && owned && !enclosure ? livestock2.fenceQuote(owned.id) : null;
+      const fenceSite = fenceQuote?.valid ? owned : paddockMode && selectedSpot?.valid ? selectedSpot : null;
+      const onFenceLine = fenceSite && paddockBlocks(player.x, player.z, fenceSite);
+      action("land-smaller").hidden = action("land-larger").hidden = Boolean(owned);
       action("land-smaller").disabled = landSize === plotSizes[0];
       action("land-larger").disabled = landSize === plotSizes.at(-1);
       buy.hidden = !surveying || !selectedSpot?.valid;
-      buy.disabled = buy.hidden || livestock2.coins < selectedSpot.price;
-      buy.textContent = selectedSpot?.valid ? "\u4E70\u5165 " + selectedSpot.price + " \u5B89\u5E01" : "\u4E70\u5730";
-      const owned = selectedSpot?.owned ? livestock2.plots.find((plot) => plot.id === selectedSpot.id) : null;
+      buy.disabled = buy.hidden || Boolean(onFenceLine) || livestock2.coins < selectedSpot.price;
+      buy.textContent = paddockMode ? "\u4E70\u5730\u5EFA\u7BF1\u7B06" : "\u4E70\u4E0B\u7530\u5730";
+      fence2.hidden = !surveying || !fenceQuote;
+      fence2.disabled = !fenceQuote?.valid || Boolean(onFenceLine) || livestock2.coins < fenceQuote.price;
+      fence2.textContent = "\u8865\u5EFA\u7BF1\u7B06";
       const occupied = owned && livestock2.animals.some((animal) => animal.paddockId === owned.id);
       const resale = owned ? plotResaleValue(owned) : 0;
       sell.hidden = !surveying || !owned;
@@ -42703,9 +42971,13 @@ void main() {
       if (surveying && !selectedSpot && !surveyCells.some((cell) => cell.state === "available")) {
         quote = landSize + "\xD7" + landSize + " \xB7 \u9644\u8FD1\u6CA1\u6709\u53EF\u4E70\u5730\u5757\uFF0C\u53EF\u7F29\u5C0F\u5C3A\u5BF8\u6216\u6CBF\u5927\u9053\u627E\u7A7A\u5730\u3002";
       }
-      if (owned) quote = (plotPurpose(owned) === "paddock" ? "\u81EA\u6709\u56F4\u680F" : "\u81EA\u6709\u7530\u5730") + " " + plotWidth(owned) + "\xD7" + plotWidth(owned) + (occupied ? " \xB7 \u56F4\u680F\u91CC\u8FD8\u6709\u7272\u755C" : owned.crop ? " \xB7 \u6536\u83B7\u540E\u53EF\u51FA\u552E" : " \xB7 \u56DE\u6536 " + resale + " \u5B89\u5E01");
-      else if (selectedSpot?.valid) quote = (recommended ? "\u9644\u8FD1\u63A8\u8350 \xB7 " : "") + landSize + "\xD7" + landSize + " \xB7 \u4E70 " + selectedSpot.price + " / \u56DE\u6536 " + selectedSpot.resale + (landPurpose === "paddock" ? " \xB7 " + selectedSpot.capacity + " \u53EA" : "") + (livestock2.coins < selectedSpot.price ? " \xB7 \u5B89\u5E01\u4E0D\u8DB3" : "");
-      else if (selectedSpot) quote = landSize + "\xD7" + landSize + " \xB7 " + selectedSpot.reason;
+      if (owned) quote = (enclosure ? "\u81EA\u6709\u56F4\u680F" : "\u81EA\u6709\u7530\u5730") + " " + plotWidth(owned) + "\xD7" + plotWidth(owned) + (occupied ? " \xB7 \u56F4\u680F\u91CC\u8FD8\u6709\u7272\u755C" : owned.crop ? " \xB7 \u6536\u83B7\u540E\u53EF\u51FA\u552E" : " \xB7 \u56DE\u6536 " + resale + " \u5B89\u5E01");
+      if (fenceQuote) quote = fenceQuote.valid ? "\u81EA\u6709\u7A7A\u7530 \xB7 \u7BF1\u7B06 " + fenceQuote.price + " \u5B89\u5E01 \xB7 \u53EF\u517B " + fenceQuote.capacity + " \u53EA" + (livestock2.coins < fenceQuote.price ? " \xB7 \u5B89\u5E01\u4E0D\u8DB3" : "") : fenceQuote.reason;
+      else if (enclosure) quote += " \xB7 \u53EF\u517B " + paddockCapacity(owned) + " \u53EA";
+      if (!owned && selectedSpot?.valid) quote = (recommended ? "\u9644\u8FD1\u63A8\u8350 \xB7 " : "") + landSize + "\xD7" + landSize + (paddockMode ? " \xB7 \u5730\u4E0E\u7BF1\u7B06 " : " \xB7 \u5730\u4EF7 ") + selectedSpot.price + " / \u56DE\u6536 " + selectedSpot.resale + (landPurpose === "paddock" ? " \xB7 " + selectedSpot.capacity + " \u53EA" : "") + (livestock2.coins < selectedSpot.price ? " \xB7 \u5B89\u5E01\u4E0D\u8DB3" : "");
+      else if (!owned && selectedSpot) quote = landSize + "\xD7" + landSize + " \xB7 " + selectedSpot.reason;
+      get("land-help").textContent = paddockMode ? "\u70B9\u7EFF\u5730\u4E70\u5730\u5EFA\u7BF1\u7B06\uFF0C\u6216\u70B9\u84DD\u8272\u7A7A\u7530\u8865\u5EFA\u3002" : "\u70B9\u7EFF\u8272\u7A7A\u5730\u9009\u7530\uFF0C\u8C03\u597D\u5C3A\u5BF8\u540E\u8D2D\u4E70\u3002";
+      if (onFenceLine) quote += " \xB7 \u8BF7\u5148\u79BB\u5F00\u7BF1\u7B06\u8FB9\u7EBF";
       get("land-quote").textContent = result ? result + " " + quote : quote;
       if (!surveying) return;
       if (owned) view.fields.select(owned, "owned");
@@ -42753,8 +43025,7 @@ void main() {
           recommended = true;
         }
       } else view.fields.hideSurvey();
-      action("land").setAttribute("aria-pressed", String(enabled));
-      action("land").textContent = enabled ? "\u7ED3\u675F\u9009\u5730" : "\u4E70\u5730";
+      action("survey-close").hidden = !enabled;
       if (enabled) setHousing("");
       refreshLand();
       refreshFarm();
@@ -42770,28 +43041,44 @@ void main() {
       updateMarket();
     }
     action("land").addEventListener("click", () => {
-      survey(!surveying);
-      feedback(surveying ? "\u70B9\u7EFF\u683C\u9009\u5730\uFF0C\u8C03\u597D\u5927\u5C0F\u540E\u786E\u8BA4\u3002" : "\u5DF2\u9000\u51FA\u9009\u5730\u3002");
+      survey(true, "field");
     });
+    action("survey-close").addEventListener("click", () => survey(false));
+    action("fence-land").addEventListener("click", () => survey(true, "paddock"));
     action("pen-land").addEventListener("click", () => survey(true, "paddock"));
-    function changeLand(size, purpose) {
+    function changeLand(size) {
       landSize = size;
-      landPurpose = purpose;
       recommended = false;
       if (selectedSpot && !selectedSpot.owned) selectedSpot = landSelection(selectedSpot);
       refreshSurveyGrid();
       refreshLand();
     }
-    action("land-kind").addEventListener("click", () => changeLand(landSize, landPurpose === "field" ? "paddock" : "field"));
-    action("land-smaller").addEventListener("click", () => changeLand(plotSizes[plotSizes.indexOf(landSize) - 1] ?? landSize, landPurpose));
-    action("land-larger").addEventListener("click", () => changeLand(plotSizes[plotSizes.indexOf(landSize) + 1] ?? landSize, landPurpose));
+    action("land-smaller").addEventListener("click", () => changeLand(plotSizes[plotSizes.indexOf(landSize) - 1] ?? landSize));
+    action("land-larger").addEventListener("click", () => changeLand(plotSizes[plotSizes.indexOf(landSize) + 1] ?? landSize));
     action("buy-plot").addEventListener("click", () => {
       if (!surveying || !selectedSpot?.valid) return;
+      if (landPurpose === "paddock" && paddockBlocks(player.x, player.z, selectedSpot)) return;
       const before = livestock2.plots.length;
       const result = livestock2.buyPlot(selectedSpot, landReason);
       if (livestock2.plots.length > before) {
         selectedSpot = { ...livestock2.plots.at(-1), owned: true };
         recommended = false;
+        surveyKey = "";
+        refreshSurveyGrid();
+      }
+      refreshLand(result);
+      feedback(result);
+      updateMarket();
+    });
+    action("build-fence").addEventListener("click", () => {
+      if (!surveying || landPurpose !== "paddock" || !selectedSpot?.owned) return;
+      if (paddockBlocks(player.x, player.z, selectedSpot)) return;
+      const id = selectedSpot.id;
+      const result = livestock2.buildFence(id);
+      const plot = livestock2.plots.find((candidate) => candidate.id === id);
+      if (plot && plotPurpose(plot) === "paddock") {
+        selectedSpot = { ...plot, owned: true };
+        if (selectedPlotId === id) selectPlot(null);
         surveyKey = "";
         refreshSurveyGrid();
       }
@@ -42810,6 +43097,7 @@ void main() {
     action("fertilize").addEventListener("click", () => workPlot(livestock2.fertilizePlot));
     action("harvest").addEventListener("click", () => workPlot(livestock2.harvest));
     action("buy-seed").addEventListener("click", () => changeFarm(() => marketTrade(() => livestock2.buySeed(cropPicker.value))));
+    action("buy-seed-pack").addEventListener("click", () => changeFarm(() => marketTrade(() => livestock2.buySeed(cropPicker.value, 3))));
     action("sell-crops").addEventListener("click", () => changeFarm(() => marketTrade(() => livestock2.sellCrops())));
     action("sell-goods").addEventListener("click", () => changeFarm(() => marketTrade(() => livestock2.sellGoods())));
     action("sell-plot").addEventListener("click", () => {
@@ -42835,6 +43123,8 @@ void main() {
       if (phase === "bite" && !biteAnnounced) fishFeedback("\u9C7C\u4E0A\u94A9\u4E86\uFF0C\u53EF\u4EE5\u6536\u7AFF\u3002");
       biteAnnounced = phase === "bite";
       const atLake = Boolean(fishingSpot || nearbyShore());
+      action("fish-log").hidden = trading() || surveying || !atLake;
+      get("fish-journal").hidden = action("fish-log").hidden;
       const text = { idle: "\u629B\u7AFF", waiting: "\u7B49\u5F85\u9C7C\u54AC\u94A9", bite: "\u9C7C\u4E0A\u94A9\u4E86" }[phase];
       if (action("fishing").textContent !== text) action("fishing").textContent = text;
       action("fishing").hidden = trading() || surveying || !atLake || phase === "bite";
@@ -42846,6 +43136,10 @@ void main() {
       action("time-of-day").textContent = day.period + " " + period;
       const basket = Object.keys(fishCatalog).filter((id) => livestock2.fish[id] > 0).map((id) => fishCatalog[id].name + " \xD7 " + livestock2.fish[id]);
       get("fish-basket").textContent = basket.join(" \xB7 ") || "\u8FD8\u6CA1\u6709\u9C7C\u83B7";
+      const discovered = livestock2.discoveredFish ?? [];
+      const collection = discovered.length ? discovered.length + "/" + Object.keys(fishCatalog).length + " \u79CD \xB7 " + discovered.map((id) => fishCatalog[id].name).join("\u3001") : "\u9493\u5230\u65B0\u9C7C\u79CD\u4F1A\u8BB0\u5728\u8FD9\u91CC\u3002";
+      const records = get("fish-discoveries");
+      if (records.textContent !== collection) records.textContent = collection;
       const quote = livestock2.fishQuote(void 0, now);
       const sale = action("sell-fish");
       const caption = quote?.count ? "\u5356\u51FA\u9C7C\u83B7 \xB7 " + quote.value + " \u5B89\u5E01" : "\u5356\u51FA\u9C7C\u83B7";
@@ -42882,7 +43176,9 @@ void main() {
       const id = fishing.reel(Date.now());
       if (id) {
         fishingSpot = null;
-        fishFeedback(livestock2.catchFish(id));
+        const firstCatch = !livestock2.discoveredFish?.includes(id);
+        const result = livestock2.catchFish(id);
+        fishFeedback(firstCatch && livestock2.discoveredFish?.includes(id) ? result + " \u5DF2\u8BB0\u5165\u9C7C\u7C7B\u624B\u8BB0\u3002" : result);
       }
       updateMarket();
       const now = Date.now();
@@ -42897,12 +43193,12 @@ void main() {
     });
     action("season").addEventListener("click", () => clock.nextSeason());
     action("time-of-day").addEventListener("click", () => clock.nextPeriod(Date.now()));
-    function setMarket(open, mode = "") {
+    function setMarket(open) {
       openMarket = open;
       confirmEstate = false;
-      setHousing(mode);
+      setHousing("");
       if (open) {
-        if (!mode) storefront.scrollIntoView({ block: "nearest" });
+        storefront.scrollIntoView({ block: "nearest" });
         message.textContent = "\u5230\u4E86\u745E\u4E3D\u96C6\u5E02\u3002";
       }
       updateMarket();
@@ -42914,9 +43210,10 @@ void main() {
       if (inMarket(player.x, player.z)) setMarket(storefront.open);
       else storefront.open = false;
     });
-    function goToPublicPlace(target2, travelMessage, arrivalMessage, housing = "") {
+    function goToPublicPlace(target2, travelMessage, arrivalMessage, name) {
       if (publicRoute?.target === target2) {
         clearPath();
+        message.textContent = "\u5DF2\u505C\u6B62\u524D\u5F80" + (name ?? "\u76EE\u7684\u5730") + "\u3002";
         updateStorefront();
         return;
       }
@@ -42925,10 +43222,11 @@ void main() {
       clearPath();
       const waypoints = routeThroughYard(player, target2, bounds, blocked);
       if (!waypoints.length) {
-        message.textContent = "\u8BF7\u5148\u8D70\u5230\u745E\u4E3D\u5927\u9053\u4E0A\u3002";
+        message.textContent = "\u6682\u65F6\u627E\u4E0D\u5230\u53EF\u8D70\u7684\u8DEF\uFF0C\u53EF\u4EE5\u5148\u632A\u5230\u9644\u8FD1\u7A7A\u5730\u3002";
         return;
       }
-      publicRoute = { target: target2, waypoints, arrivalMessage, housing };
+      publicRoute = { target: target2, waypoints, arrivalMessage, name };
+      view.markDestination(target2);
       message.textContent = travelMessage;
       updateStorefront();
     }
@@ -42943,56 +43241,57 @@ void main() {
         return;
       }
       setHousing("");
-      goToPublicPlace(marketCenter, "\u6CBF\u745E\u4E3D\u5927\u9053\u524D\u5F80\u96C6\u5E02\u3002");
+      goToPublicPlace(marketCenter, "\u6CBF\u745E\u4E3D\u5927\u9053\u524D\u5F80\u96C6\u5E02\u3002", void 0, "\u745E\u4E3D\u96C6\u5E02");
     });
     action("home-route").addEventListener("click", () => {
       if (openMarket) setMarket(false);
       const home = homeSiteById(livestock2.homeSiteId) ?? homeSites[0];
-      goToPublicPlace(home.front, home.id === "yard" ? "\u6CBF\u745E\u4E3D\u5927\u9053\u56DE\u5C0F\u9662\u3002" : "\u6CBF\u73AF\u6E56\u8DEF\u56DE\u5BB6\u3002", "\u5230\u5BB6\u4E86\u3002");
+      goToPublicPlace(home.front, home.id === "yard" ? "\u6CBF\u745E\u4E3D\u5927\u9053\u56DE\u5C0F\u9662\u3002" : "\u6CBF\u73AF\u6E56\u8DEF\u56DE\u5BB6\u3002", "\u5230\u5BB6\u4E86\u3002", "\u5BB6");
     });
     action("lake-route").addEventListener("click", () => {
       if (openMarket) setMarket(false);
-      goToPublicPlace(lakeArrival, "\u6CBF\u788E\u77F3\u8DEF\u53BB\u6E56\u8FB9\u3002", "\u5230\u4E86\u6E56\u8FB9\uFF0C\u53EF\u4EE5\u629B\u7AFF\u3002");
+      goToPublicPlace(lakeArrival, "\u6CBF\u788E\u77F3\u8DEF\u53BB\u6E56\u8FB9\u3002", "\u5230\u4E86\u6E56\u8FB9\uFF0C\u53EF\u4EE5\u629B\u7AFF\u3002", "\u6E56\u8FB9");
+    });
+    action("north-bank-route").addEventListener("click", () => {
+      if (openMarket) setMarket(false);
+      goToPublicPlace(northBank, "\u6CBF\u73AF\u6E56\u8DEF\u524D\u5F80\u5317\u5CB8\u3002", "\u5230\u4E86\u5317\u5CB8\u6B65\u9053\uFF0C\u53EF\u4EE5\u8D4F\u6E56\u6216\u629B\u7AFF\u3002", "\u5317\u5CB8\u6B65\u9053");
+    });
+    action("field-route").addEventListener("click", () => {
+      if (openMarket) setMarket(false);
+      const field = livestock2.plots.filter((plot) => plotPurpose(plot) === "field").sort((a, b) => distance2(player, a) - distance2(player, b))[0];
+      if (field) {
+        selectPlot(field.id);
+        goToPublicPlace(field, "\u6CBF\u5C0F\u8DEF\u53BB\u7530\u8FB9\u3002", "\u5230\u4E86\u7530\u8FB9\u3002", "\u6211\u7684\u7530\u5730");
+      }
+    });
+    action("route-cancel").addEventListener("click", () => {
+      if (!publicRoute) return;
+      const name = publicRoute.name;
+      clearPath();
+      message.textContent = "\u5DF2\u505C\u6B62\u524D\u5F80" + (name ?? "\u76EE\u7684\u5730") + "\u3002";
+      updateStorefront();
     });
     action("pen-route").addEventListener("click", () => {
       if (openMarket) setMarket(false);
       const nearest = livestock2.plots.filter((plot) => plotPurpose(plot) === "paddock").sort((a, b) => distance2(player, a) - distance2(player, b))[0];
       const entry = nearest ? paddockGate(nearest) : gate;
-      goToPublicPlace(
-        nearest ? { x: entry.x, z: entry.z + 0.48 } : gate,
-        nearest ? "\u53BB\u4F60\u7684\u56F4\u680F\u3002" : "\u53BB\u516C\u5171\u7F8A\u5708\u3002",
-        nearest ? "\u5230\u4E86\u4F60\u7684\u56F4\u680F\u3002" : "\u5230\u4E86\u516C\u5171\u7F8A\u5708\u3002"
-      );
+      const name = nearest ? "\u81EA\u5BB6\u56F4\u680F" : "\u516C\u5171\u7F8A\u5708";
+      goToPublicPlace(nearest ? { x: entry.x, z: entry.z + 0.48 } : gate, "\u524D\u5F80" + name + "\u3002", "\u5230\u4E86" + name + "\u3002", name);
     });
     function openHousing(mode) {
       if (surveying) survey(false);
       leaveFishing();
       if (mode === "house" && livestock2.homesteadOwned) selectOwnedHomeSite();
-      if (publicRoute?.target !== marketCenter) clearPath();
-      if (openMarket || !inMarket(player.x, player.z)) {
-        setHousing(mode);
-        showHousePrice();
-      } else setMarket(true, mode);
+      clearPath();
+      setHousing(mode);
+      showHousePrice();
     }
+    action("settle-home").addEventListener("click", () => openHousing("home"));
     action("build-house").addEventListener("click", () => openHousing("house"));
     action("shop-homes").addEventListener("click", () => openHousing("estate"));
     action("home-sites").addEventListener("click", () => openHousing("site"));
     action("housing-close").addEventListener("click", () => setHousing(""));
-    action("housing-market").addEventListener("click", () => {
-      const mode = housingMode;
-      if (!mode) return;
-      if (inMarket(player.x, player.z)) {
-        clearPath();
-        setMarket(true, mode);
-        return;
-      }
-      setHousing("");
-      if (publicRoute?.target === marketCenter) {
-        publicRoute.housing = mode;
-        return;
-      }
-      goToPublicPlace(marketCenter, mode === "house" ? "\u6CBF\u745E\u4E3D\u5927\u9053\u53BB\u96C6\u5E02\u529E\u7406\u5EFA\u623F\u3002" : "\u6CBF\u745E\u4E3D\u5927\u9053\u53BB\u96C6\u5E02\u770B\u5728\u552E\u5B85\u9662\u3002", null, mode);
-    });
+    action("housing-back").addEventListener("click", () => openHousing("home"));
     action("buy-home-site").addEventListener("click", () => {
       const result = livestock2.buyHomestead(selectedHomeSiteId);
       get("housing-result").textContent = result;
@@ -43013,7 +43312,7 @@ void main() {
       if (!lot) return;
       if (openMarket) setMarket(false);
       else setHousing("");
-      goToPublicPlace(lot.front, "\u6B63\u5728\u524D\u5F80" + lot.name + "\u3002", "\u5DF2\u5230" + lot.name + "\uFF0C\u70B9\u300C\u5B85\u57FA\u5730\u300D\u67E5\u770B\u3002");
+      goToPublicPlace(lot.front, "\u6B63\u5728\u524D\u5F80" + lot.name + "\u3002", "\u5DF2\u5230" + lot.name + "\u3002\u70B9\u5B85\u5730\u53EF\u67E5\u770B\u3002", lot.name);
     });
     action("rename-player").addEventListener("click", async () => {
       if (naming || !requestName) return;
@@ -43068,7 +43367,7 @@ void main() {
       get("field-options").hidden = !trading() && (!plot || stage !== "empty");
       market.hidden = !atPen && !trading();
       if (trading()) market.open = true;
-      get("local-actions").hidden = ["interact", "livestock", "mount", "fishing", "reel", "sow", "irrigate", "fertilize", "harvest"].every((id) => action(id).hidden);
+      get("local-actions").hidden = ["interact", "livestock", "mount", "fishing", "reel", "fish-log", "sow", "irrigate", "fertilize", "harvest"].every((id) => action(id).hidden);
     }
     let lastPen;
     function move(dt) {
@@ -43085,10 +43384,10 @@ void main() {
         clearPath();
       }
       if (publicRoute) {
-        const { target: target2, waypoints, arrivalMessage, housing } = publicRoute;
+        const { target: target2, waypoints, arrivalMessage } = publicRoute;
         if (distance2(player, target2) < 0.38) {
           clearPath();
-          if (target2 === marketCenter) setMarket(true, housing);
+          if (target2 === marketCenter) setMarket(true);
           else if (arrivalMessage) message.textContent = arrivalMessage;
         } else {
           if (waypoints.length > 1 && distance2(player, waypoints[0]) < 0.14 && openSegment(player, waypoints[1], blocked)) waypoints.shift();
@@ -43179,6 +43478,7 @@ void main() {
         updateFishingControls(now, day);
         updateContext(now);
         refreshSurveyGrid();
+        if (surveying && player.walking) refreshLand();
         nextFarmUpdate = now + 260;
       }
       const otherPlots = livestock2.otherPlots;
@@ -43276,13 +43576,13 @@ void main() {
       const sellSite = action("sell-home-site");
       sellSite.hidden = housingMode !== "site" || !siteQuote.owned || Boolean(house || construction);
       sellSite.textContent = "\u5356\u51FA\u7A7A\u5B85\u5730 \xB7 " + siteQuote.resale;
-      const marketButton = action("housing-market");
-      marketButton.hidden = !housingMode || housingMode === "site" || trading();
-      marketButton.textContent = housingMode === "estate" ? "\u53BB\u96C6\u5E02\u770B\u623F" : "\u53BB\u96C6\u5E02\u529E\u7406\u5EFA\u623F";
+      action("build-house").textContent = housingMode === "site" ? "\u5728\u8FD9\u5757\u5730\u5EFA\u623F" : house ? "\u5347\u7EA7\u623F\u5C4B" : "\u9009\u5730\u5EFA\u623F";
+      action("build-house").disabled = housingMode === "site" && !siteQuote.available && !siteQuote.owned;
       const guide = get("housing-guide");
-      guide.textContent = housingMode === "site" ? "\u53EF\u4EE5\u5148\u4E70\u5B85\u5730\uFF0C\u518D\u53BB\u96C6\u5E02\u9009\u623F\u578B\u5F00\u5DE5\u3002" : housingMode === "estate" ? livestock2.estateListing ? "\u5728\u552E\u5B85\u9662\u5305\u542B\u5B85\u5730\u3001\u9662\u91CC\u7684\u4F5C\u7269\u4E0E\u7272\u755C\u3002" : "\u4E5F\u53EF\u4EE5\u70B9\u300C\u5EFA\u623F\u300D\uFF0C\u67E5\u770B\u65B0\u5B85\u7684\u62A5\u4EF7\u3002" : house ? "\u9009\u66F4\u9AD8\u4E00\u7EA7\u7684\u623F\u578B\uFF0C\u67E5\u770B\u5347\u7EA7\u62A5\u4EF7\u548C\u5DE5\u671F\u3002" : "\u9009\u4E00\u4E2A\u623F\u578B\uFF0C\u62A5\u4EF7\u4F1A\u5217\u51FA\u5B85\u5730\u8D39\u548C\u5EFA\u9020\u8D39\u3002";
+      guide.textContent = housingMode === "site" ? "\u53EF\u5148\u4E70\u5B85\u5730\uFF0C\u4E5F\u53EF\u9009\u597D\u623F\u578B\u4E00\u8D77\u4ED8\u3002" : housingMode === "estate" ? livestock2.estateListing ? "\u73B0\u623F\u5305\u542B\u5B85\u5730\u3001\u9662\u91CC\u7684\u4F5C\u7269\u4E0E\u7272\u755C\u3002" : "" : housingMode === "house" ? house ? "\u9009\u66F4\u9AD8\u4E00\u7EA7\u7684\u623F\u578B\u3002" : "\u9009\u4E00\u5757\u5B85\u5730\u548C\u4E00\u4E2A\u623F\u578B\u3002" : "";
       const remaining = construction ? Math.max(0, Math.ceil((construction.readyAt - now) / 1e3)) : 0;
-      const progress = construction ? houseById2.get(construction.id).name + "\u65BD\u5DE5\u4E2D \xB7 " + remaining + " \u79D2" : house ? "\u5F53\u524D\u5165\u4F4F \xB7 " + house.name : "\u5C1A\u672A\u5EFA\u9020\u4F4F\u5B85";
+      const currentSite = homeSiteById(livestock2.homeSiteId);
+      const progress = construction ? houseById2.get(construction.id).name + "\u65BD\u5DE5\u4E2D \xB7 " + remaining + " \u79D2" : house ? currentSite.name + " \xB7 " + house.name : livestock2.homesteadOwned ? "\u5DF2\u6709" + currentSite.name + " \xB7 \u53EF\u9009\u623F\u578B\u5F00\u5DE5" : "\u5C1A\u672A\u5B89\u5BB6";
       const progressLabel = get("house-progress");
       if (progressLabel.textContent !== progress) progressLabel.textContent = progress;
       let text;
@@ -43290,18 +43590,17 @@ void main() {
         text = (isCurrent ? "\u5F53\u524D\u4F4F\u5B85" : "\u5DF2\u62E5\u6709") + " \xB7 \u5C4B\u51B5 " + quote.condition + "%";
         if (quote.saleValue) text += " \xB7 \u96C6\u5E02\u4F30\u4EF7 " + quote.saleValue + " \u5B89\u5E01";
       } else {
-        text = "\u5EFA\u9020 " + quote.price + " \u5B89\u5E01 \xB7 \u5DE5\u671F " + quote.seconds + " \u79D2";
-        if (quote.structureCredit) text += " \xB7 \u5DF2\u62B5\u6263\u65E7\u5C4B " + quote.structureCredit + " \u5B89\u5E01";
-        if (quote.landPrice) text += " \xB7 \u9996\u6B21\u8D2D\u5B85\u5730 " + quote.landPrice + " \u5B89\u5E01 \xB7 \u5408\u8BA1 " + quote.total + " \u5B89\u5E01";
-        if (quote.usedPrice) text += " \xB7 \u73B0\u623F\u5C4B\u51B5 " + quote.usedCondition + "%";
+        text = "\u5408\u8BA1 " + quote.total + " \u5B89\u5E01 \xB7 \u5DE5\u671F " + quote.seconds + " \u79D2";
+        if (quote.landPrice) text += " \xB7 \u5B85\u5730 " + quote.landPrice + " + \u5EFA\u9020 " + quote.price;
+        if (quote.structureCredit) text += " \xB7 \u5DF2\u62B5\u6263\u65E7\u5C4B " + quote.structureCredit;
       }
       const priceLabel = get("house-price");
       if (quote.upgradeBlocked && !isCurrent) text = quote.upgradeBlocked;
       else if (!canFit) text = "\u8FD9\u5904\u5B85\u5730\u653E\u4E0D\u4E0B\u6B64\u623F\u578B\uFF0C\u8BF7\u6362\u4E00\u5904\u5B85\u5730\u6216\u9009\u5C0F\u4E00\u4E9B\u7684\u623F\u578B\u3002";
       if (priceLabel.textContent !== text) priceLabel.textContent = text;
-      upgrade.hidden = !trading() || isCurrent || Boolean(construction);
+      upgrade.hidden = housingMode !== "house" && !trading() || isCurrent || Boolean(construction);
       upgrade.disabled = upgrade.hidden || !canFit || Boolean(quote.upgradeBlocked) || livestock2.coins < quote.total;
-      upgrade.textContent = house ? "\u5F00\u5DE5\u5347\u7EA7" : "\u5F00\u5DE5\u5EFA\u9020";
+      upgrade.textContent = house ? "\u786E\u8BA4\u5347\u7EA7" : "\u786E\u8BA4\u5F00\u5DE5";
       const estate = livestock2.estateListing;
       sell.hidden = !trading() || !house || !livestock2.houseQuote(house.id, now).canList;
       sell.disabled = sell.hidden;
@@ -43310,11 +43609,12 @@ void main() {
       get("estate-confirm").hidden = cancel.hidden;
       const listing = confirmEstate ? livestock2.listingQuote(now) : null;
       get("estate-confirm").textContent = listing ? "\u6302\u724C\u4EF7 " + listing.price + " \u5B89\u5E01 \xB7 \u542B\u5B85\u5730\u3001" + listing.plotCount + " \u5757\u7530\u53CA\u7530\u91CC\u4F5C\u7269\u3001" + listing.animalCount + " \u53EA\u7272\u755C\u3002\u6210\u4EA4\u6B3E\u8BA1\u5165\u57CE\u4E3B\u8D26\u672C\u3002" : "";
-      repair.hidden = !trading() || !isCurrent || !quote.repairCost;
-      repair.disabled = livestock2.coins < quote.repairCost;
-      repair.textContent = "\u7EF4\u4FEE \xB7 " + quote.repairCost + " \u5B89\u5E01";
-      get("estate-summary").textContent = estate ? "\u95F2\u7F6E\u5F85\u552E \xB7 " + homeSiteById(estate.homeSiteId ?? "yard").name + " \xB7 " + houseById2.get(estate.homeId).name + " \xB7 " + estate.plots.length + " \u5757\u7530 \xB7 " + estate.animals.length + " \u53EA\u7272\u755C \xB7 " + estate.price + " \u5B89\u5E01" : livestock2.cityEstate?.status === "occupied" ? "\u5B85\u9662\u5DF2\u6709\u4F4F\u6237\u3002" : "\u96C6\u5E02\u6682\u65E0\u95F2\u7F6E\u5B85\u9662\u3002";
-      buyUsed.hidden = !trading() || !estate;
+      const repairCost = house ? livestock2.houseQuote(house.id, now, livestock2.homeSiteId).repairCost : 0;
+      repair.hidden = !trading() || !repairCost;
+      repair.disabled = livestock2.coins < repairCost;
+      repair.textContent = "\u7EF4\u4FEE \xB7 " + repairCost + " \u5B89\u5E01";
+      get("estate-summary").textContent = estate ? "\u95F2\u7F6E\u5F85\u552E \xB7 " + homeSiteById(estate.homeSiteId ?? "yard").name + " \xB7 " + houseById2.get(estate.homeId).name + " \xB7 " + estate.plots.length + " \u5757\u7530 \xB7 " + estate.animals.length + " \u53EA\u7272\u755C \xB7 " + estate.price + " \u5B89\u5E01" : livestock2.cityEstate?.status === "occupied" ? "\u5B85\u9662\u5DF2\u6709\u4F4F\u6237\u3002" : "\u6682\u65E0\u73B0\u623F\u6302\u724C\uFF0C\u53EF\u9009\u5730\u5EFA\u623F\u3002";
+      buyUsed.hidden = housingMode !== "estate" && !trading() || !estate;
       buyUsed.disabled = buyUsed.hidden || !livestock2.canBuyEstate || livestock2.coins < estate?.price;
       buyUsed.textContent = estate ? "\u4E70\u4E0B\u5B85\u9662 \xB7 " + estate.price + " \u5B89\u5E01" : "\u8D2D\u4E70\u95F2\u7F6E\u5B85\u9662";
     }
@@ -43385,7 +43685,7 @@ void main() {
       if (quotedHouse !== house) action("house-upgrade").scrollIntoView({ block: "nearest" });
     }
     function acquireHouse(acquire) {
-      if (!trading()) return;
+      if (housingMode !== "house" && !trading()) return;
       const anchor = anchorOnSite(quotedHouse, selectedHomeSiteId);
       if ([...livestock2.plots, ...livestock2.otherPlots].some((plot) => overlaps(plot, anchor.x, anchor.z, quotedHouse.width + 0.34, quotedHouse.depth + 0.34))) {
         const result2 = "\u8FD9\u95F4\u4F4F\u5B85\u7684\u5360\u5730\u548C\u5DF2\u6709\u7530\u5730\u91CD\u53E0\u3002";
@@ -43402,7 +43702,7 @@ void main() {
     }
     action("house-upgrade").addEventListener("click", () => acquireHouse(livestock2.buyHome));
     action("buy-used-house").addEventListener("click", () => {
-      if (!trading() || !livestock2.estateListing) return;
+      if (housingMode !== "estate" && !trading() || !livestock2.estateListing) return;
       const result = livestock2.buyEstate(livestock2.estateListing.id);
       selectOwnedHomeSite();
       get("housing-result").textContent = result;
@@ -43433,7 +43733,7 @@ void main() {
       showHousePrice();
     });
     action("house-repair").addEventListener("click", () => {
-      const result = marketTrade(() => livestock2.repairHome(quotedHouse.id));
+      const result = marketTrade(() => livestock2.repairHome(house?.id));
       feedback(result);
       updateMarket();
     });
@@ -43525,7 +43825,12 @@ void main() {
       if (pondBlocks(target2.x, target2.z)) {
         target2 = shoreApproach(target2.x, target2.z, blocked);
         if (!target2) {
-          message.textContent = "\u8D70\u5230\u6E56\u5CB8\uFF0C\u629B\u7AFF\u6309\u94AE\u5C31\u4F1A\u51FA\u73B0\u3002";
+          message.textContent = "\u8FD9\u91CC\u662F\u6DF1\u6C34\u3002\u70B9\u5CB8\u8FB9\u7684\u8DEF\uFF0C\u6216\u4ECE\u300C\u53BB\u901B\u901B\u300D\u524D\u5F80\u5317\u5CB8\u3002";
+          return;
+        }
+        if (distance2(player, target2) < 0.38) {
+          view.markDestination(target2);
+          message.textContent = "\u4F60\u5DF2\u7ECF\u5728\u8FD9\u4FA7\u6E56\u5CB8\u3002\u70B9\u6CBF\u6E56\u5C0F\u8DEF\u53EF\u7EE7\u7EED\u8D70\u3002";
           return;
         }
       }
@@ -43536,7 +43841,7 @@ void main() {
       if (inMarket(target2.x, target2.z) && !openMarket) {
         if (inMarket(player.x, player.z)) setMarket(true);
         else {
-          goToPublicPlace(marketCenter, "\u6CBF\u745E\u4E3D\u5927\u9053\u524D\u5F80\u96C6\u5E02\u3002");
+          goToPublicPlace(marketCenter, "\u6CBF\u745E\u4E3D\u5927\u9053\u524D\u5F80\u96C6\u5E02\u3002", void 0, "\u745E\u4E3D\u96C6\u5E02");
           return;
         }
       }
@@ -43544,7 +43849,7 @@ void main() {
       if (waypoints.length) {
         publicRoute = { target: target2, waypoints };
         view.markDestination(target2);
-      }
+      } else message.textContent = "\u8FD9\u91CC\u6682\u65F6\u8D70\u4E0D\u5230\uFF0C\u70B9\u9644\u8FD1\u7684\u7A7A\u5730\u6216\u5C0F\u8DEF\u8BD5\u8BD5\u3002";
     }
     function pointerDown(event) {
       if (naming || gesture || event.button !== 0) return;
@@ -43587,6 +43892,11 @@ void main() {
     function keyUp(event) {
       keys.delete(event.key.toLowerCase());
     }
+    action("fish-log").addEventListener("click", () => {
+      const journal = get("fish-journal");
+      journal.open = !journal.open;
+      if (journal.open) journal.scrollIntoView({ block: "nearest" });
+    });
     function setMovement(x, y) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       if (naming) return;
@@ -43652,6 +43962,7 @@ void main() {
         economy: { ...livestock2.snapshot(), selectedSpot: selectedSpot && { ...selectedSpot }, selectedPlotId },
         survey: { open: surveying, purpose: landPurpose, size: landSize, quote: selectedSpot && { ...selectedSpot }, cells: surveying ? surveyCells : [] },
         market: { open: openMarket, near: inMarket(player.x, player.z), approaching: publicRoute?.target === marketCenter, center: marketCenter },
+        route: publicRoute?.name ? { name: publicRoute.name, target: publicRoute.target } : null,
         clock: clock.read(Date.now()),
         fishing: { ...fishState(Date.now()), availableSpot: nearbyShore(), arrival: lakeArrival, approaching: publicRoute?.target === lakeArrival },
         context: { kind: get("yard-context").dataset.kind, plotId: nearbyPlot()?.id ?? null, fishBasket: livestock2.fishBasket },

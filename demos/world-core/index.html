@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>世界 · World Core</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:#1b1a16;overflow:hidden}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  #c.drag{cursor:grabbing}
+  .hud{position:fixed;left:14px;top:12px;pointer-events:none;
+    font:11px/1.7 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    color:#efe6d2;text-shadow:0 1px 3px rgba(0,0,0,.55);letter-spacing:.06em}
+  .hud b{font-weight:600;letter-spacing:.14em}
+  .hud .sub{opacity:.62;font-size:10px}
+  .tip{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);
+    font:10px/1 "PingFang SC","Microsoft YaHei",sans-serif;color:#efe6d2;
+    letter-spacing:.18em;opacity:.5;pointer-events:none}
+  *{letter-spacing:0!important}
+  .hud{left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));
+    color:#344139;text-shadow:none;background:rgba(249,252,246,.9);border:1px solid #ced9c8;
+    border-radius:6px;padding:9px 13px;font-size:12px}
+  #hudStat{display:none}body.debug #hudStat{display:block}
+  .places{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+    display:flex;gap:4px;background:#f4f8f0;border:1px solid #ced9c8;border-radius:6px;padding:4px}
+  button{font:13px "Microsoft YaHei",sans-serif;border:0;border-radius:4px;background:transparent;color:#344139;cursor:pointer;min-height:40px;min-width:58px}
+  button:hover{background:#e4eddf}button:focus-visible{outline:2px solid #4b7653;outline-offset:2px}
+  button[aria-pressed="true"]{background:#4b7653;color:#fff}
+  .zoom{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));
+    display:flex;gap:2px;background:rgba(249,252,246,.9);border:1px solid #ced9c8;border-radius:6px;padding:3px}
+  .zoom button{font-size:24px;min-width:36px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div><b>世界地图</b></div>
+  <div class="sub" id="hudTime">—</div>
+  <div class="sub" id="hudStat">—</div>
+</div>
+<nav class="places" aria-label="地图地点">
+  <button id="goPasture" aria-pressed="false">牧场</button>
+  <button id="goTemple" aria-pressed="false">山寺</button>
+  <button id="goOverview" aria-pressed="true">全景</button>
+</nav>
+<div class="zoom">
+  <button id="zoomOut" title="缩小" aria-label="缩小">−</button>
+  <button id="zoomIn" title="放大" aria-label="放大">+</button>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   0 · 平台适配层
+   本文件是浏览器试玩。微信移植还需替换输入、界面和生命周期。
+   画布与存储能力集中在此，后续通过现有小游戏宿主接入。
+   ============================================================ */
+var PLAT = (function(){
+  // This standalone browser demo will use the existing game host when ported to WeChat.
+  return {
+    isWX: false,
+    canvas: document.getElementById('c'),
+    createCanvas: function(){ return document.createElement('canvas'); },
+    now: function(){ return performance.now(); },
+    raf: function(f){ return requestAnimationFrame(f); },
+    get: function(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+    set: function(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+    size: function(){
+      return { w:window.innerWidth, h:window.innerHeight, dpr:window.devicePixelRatio || 1 };
+    }
+  };
+})();
+
+var canvas = PLAT.canvas;
+var ctx = canvas.getContext('2d');
+var VW = 900, VH = 600, DPR = 1;
+
+function resize(){
+  var s = PLAT.size();
+  VW = Math.max(240, s.w);
+  VH = Math.max(240, s.h);
+  DPR = Math.min(s.dpr, 2);
+  canvas.width  = Math.round(VW * DPR);
+  canvas.height = Math.round(VH * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+}
+
+/* ============================================================
+   1 · 数学
+   ============================================================ */
+var TAU = Math.PI * 2;
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function smooth(t){ return t*t*(3-2*t); }
+function smoothstep(e0,e1,x){
+  var t = clamp((x-e0)/(e1-e0), 0, 1);
+  return smooth(t);
+}
+function hash2(x,y){
+  var s = Math.sin(x*127.1 + y*311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function noise2(x,y){
+  var xi=Math.floor(x), yi=Math.floor(y);
+  var xf=x-xi, yf=y-yi;
+  var u=smooth(xf), v=smooth(yf);
+  var a=hash2(xi,yi), b=hash2(xi+1,yi), c=hash2(xi,yi+1), d=hash2(xi+1,yi+1);
+  return lerp(lerp(a,b,u), lerp(c,d,u), v);
+}
+function rng(seed){
+  var s = seed >>> 0;
+  return function(){ s = (s*1664525 + 1013904223) >>> 0; return s/4294967296; };
+}
+
+/* ============================================================
+   2 · 世界时钟
+   全宇宙只有一个时间。模组不许自己走时。
+   现实 24 分钟 = 世界一天。
+   ============================================================ */
+var Clock = {
+  minutes: 7 * 60,          // 从午夜起算的世界分钟
+  speed: 1.0,               // 真实 1 秒 = 世界 1 分钟
+  update: function(dt){
+    this.minutes = (this.minutes + dt * this.speed) % 1440;
+    if (this.minutes < 0) this.minutes += 1440;
+  },
+  hour: function(){ return this.minutes / 60; },
+  label: function(){
+    var h = Math.floor(this.minutes/60);
+    var m = Math.floor(this.minutes%60);
+    var phase = h<5?'深夜':h<7?'黎明':h<11?'清晨':h<14?'正午':h<17?'午后':h<19?'黄昏':h<22?'入夜':'深夜';
+    return (h<10?'0':'')+h+':'+(m<10?'0':'')+m+'  '+phase;
+  }
+};
+
+/* 灯光关键帧：返回 multiply 颜色。整张图最后统一盖一遍。 */
+var LIGHT_KEYS = [
+  [0,   [ 56, 64, 96]],
+  [4.5, [ 74, 82,116]],
+  [6,   [140,138,168]],
+  [7,   [255,212,182]],
+  [9,   [255,246,230]],
+  [12,  [255,251,242]],
+  [15,  [255,244,224]],
+  [17.5,[255,206,162]],
+  [19,  [138,120,150]],
+  [21,  [ 70, 76,112]],
+  [24,  [ 56, 64, 96]]
+];
+function lightAt(hour){
+  var i;
+  for (i=0; i<LIGHT_KEYS.length-1; i++){
+    if (hour >= LIGHT_KEYS[i][0] && hour <= LIGHT_KEYS[i+1][0]) break;
+  }
+  if (i >= LIGHT_KEYS.length-1) i = LIGHT_KEYS.length-2;
+  var a = LIGHT_KEYS[i], b = LIGHT_KEYS[i+1];
+  var t = (hour - a[0]) / Math.max(0.001, b[0]-a[0]);
+  return [
+    Math.round(lerp(a[1][0], b[1][0], t)),
+    Math.round(lerp(a[1][1], b[1][1], t)),
+    Math.round(lerp(a[1][2], b[1][2], t))
+  ];
+}
+/* 夜晚补一层冷光，黄昏补一层暖雾 */
+function ambientAlpha(hour){
+  if (hour < 5 || hour > 22) return 0.42;
+  if (hour < 7)  return lerp(0.42, 0.06, (hour-5)/2);
+  if (hour < 18) return 0.05;
+  if (hour < 21) return lerp(0.05, 0.40, (hour-18)/3);
+  return 0.42;
+}
+
+/* ============================================================
+   3 · 材质风格令牌
+   模组只报"我是草地/石头/木头"，颜色由世界给。
+   这是防止接缝崩掉的第二道保险。
+   ============================================================ */
+var TOKENS = {
+  grass:      [124,166,96],
+  pasture:    [136,180,106],
+  meadow:     [146,178,112],
+  forest:     [ 96,124, 80],
+  stone:      [198,192,174],
+  stoneDark:  [164,159,144],
+  road:       [206,184,142],
+  wood:       [126, 92, 62],
+  roof:       [ 72, 74, 78],
+  water:      [ 96,150,176]
+};
+function tok(name, mul){
+  var c = TOKENS[name] || TOKENS.grass;
+  var m = mul === undefined ? 1 : mul;
+  return 'rgb('+Math.min(255,c[0]*m|0)+','+Math.min(255,c[1]*m|0)+','+Math.min(255,c[2]*m|0)+')';
+}
+
+/* ============================================================
+   4 · 地形
+   纯函数：给坐标就出高度。不存任何状态。
+   所以分块卸载后再回来，一模一样，存档只要存"改动"。
+   ============================================================ */
+var PASTURE = { x:-16, z:-10, r:16 };
+var TEMPLE  = { x: 22, z:-16, r:19 };
+
+var ROAD_A = { x:-4, z:-8 };
+var ROAD_B = { x: 9, z:-13 };
+
+function distToRoad(x,z){
+  var dx = ROAD_B.x - ROAD_A.x;
+  var dz = ROAD_B.z - ROAD_A.z;
+  var l2 = dx*dx + dz*dz;
+  var t = clamp(((x-ROAD_A.x)*dx + (z-ROAD_A.z)*dz) / l2, 0, 1);
+  var px = ROAD_A.x + dx*t - x;
+  var pz = ROAD_A.z + dz*t - z;
+  return Math.hypot(px, pz);
+}
+
+function terrainH(x,z){
+  var dP = Math.hypot(x-PASTURE.x, z-PASTURE.z);
+  var dT = Math.hypot(x-TEMPLE.x, z-TEMPLE.z);
+
+  var h = 0.30;
+  h += 0.42 * Math.exp(-(dP*dP) / 300);
+  h += 1.95 * smoothstep(20, 9, dT);
+  h += 0.30 * (noise2(x*0.075+3.1, z*0.075-2.4) - 0.5);
+
+  var rd = distToRoad(x,z);
+  var w = smoothstep(6.0, 1.3, rd);
+  h = h*(1-w) + (0.50 + 0.06*noise2(x*0.2, z*0.2))*w;
+
+  return h;
+}
+
+/* 生物群系：只有名字，没有颜色 */
+function biomeAt(x,z){
+  var dT = Math.hypot(x-TEMPLE.x, z-TEMPLE.z);
+  var dP = Math.hypot(x-PASTURE.x, z-PASTURE.z);
+  if (distToRoad(x,z) < 1.6) return 'road';
+  if (dT < 7.5) return 'stone';
+  if (dT < TEMPLE.r) return 'forest';
+  if (dP < PASTURE.r) return 'pasture';
+  return 'meadow';
+}
+
+/* 把地形算成一块块菱形，颜色带高度与坡度的明暗 */
+function tileShade(x,z,h){
+  var hL = terrainH(x-0.5, z);
+  var hR = terrainH(x+0.5, z);
+  var hU = terrainH(x, z-0.5);
+  var hD = terrainH(x, z+0.5);
+  var slope = (Math.abs(hR-hL) + Math.abs(hD-hU)) * 0.5;
+  var luma = 0.90 + 0.16 * clamp(h*0.55, -0.4, 1.0) - slope*0.55;
+  return clamp(luma, 0.62, 1.16);
+}
+
+/* ============================================================
+   5 · 相机（2D 等距）
+   ============================================================ */
+var TW = 44;   // 一个格子的菱形宽
+var TH = 22;   // 高
+var EH = 17;   // 每单位高度抬升的像素
+
+var cam = { x:3, z:-13, zoom:1, gx:3, gz:-13, gzoom:1 };
+
+function isoX(x,z){ return (x - z) * TW * 0.5; }
+function isoY(x,z,y){ return (x + z) * TH * 0.5 - y * EH; }
+
+function camIso(){
+  return { sx: isoX(cam.x, cam.z), sy: isoY(cam.x, cam.z, 0) };
+}
+function toScreen(x,y,z){
+  var c = camIso();
+  return {
+    x: VW*0.5 + (isoX(x,z) - c.sx) * cam.zoom,
+    y: VH*0.5 + (isoY(x,z,y) - c.sy) * cam.zoom
+  };
+}
+
+/* ============================================================
+   6 · 分块流送
+   每块 16×16 格，烘焙成一张离屏画布。
+   按"离相机多近"决定加载；远了释放，回来重新生成。
+   ============================================================ */
+var CS = 16;              // 每块格子数
+var MARGIN = 40;
+var ELEV_PAD = 60;
+var CHW = Math.round(CS*2*TW*0.5) + MARGIN*2;
+var CHH = Math.round(CS*2*TH*0.5) + MARGIN*2 + ELEV_PAD;
+
+var chunks = {};          // key "i,j" -> { canvas, originSX, originSY, j }
+var chunkOrder = [];      // 用于淘汰
+
+function chunkKey(i,j){ return i + ',' + j; }
+
+function makeChunk(i,j,scale){
+  var cv = PLAT.createCanvas();
+  cv.width = Math.ceil(CHW*scale);
+  cv.height = Math.ceil(CHH*scale);
+  var g = cv.getContext('2d');
+  g.setTransform(scale,0,0,scale,0,0);
+
+  var x0 = i*CS, z0 = j*CS;
+  var minSX = isoX(x0, z0+CS);
+  var minSY = isoY(x0, z0, 0);
+  var originSX = minSX - MARGIN;
+  var originSY = minSY - MARGIN - ELEV_PAD;
+
+  /* 先按深度排一遍，保证高的、近的盖住远的 */
+  var cells = [];
+  var x,z;
+  for (z=0; z<CS; z++){
+    for (x=0; x<CS; x++){
+      var wx = x0+x, wz = z0+z;
+      cells.push({ x:wx, z:wz, d: wx+wz });
+    }
+  }
+  cells.sort(function(a,b){ return a.d - b.d; });
+
+  var k;
+  for (k=0; k<cells.length; k++){
+    var c = cells[k];
+    var wx2 = c.x, wz2 = c.z;
+    var h00 = terrainH(wx2,     wz2);
+    var h10 = terrainH(wx2+1,   wz2);
+    var h11 = terrainH(wx2+1,   wz2+1);
+    var h01 = terrainH(wx2,     wz2+1);
+
+    var p00 = { x: isoX(wx2,   wz2  ) - originSX, y: isoY(wx2,   wz2,   h00) - originSY };
+    var p10 = { x: isoX(wx2+1, wz2  ) - originSX, y: isoY(wx2+1, wz2,   h10) - originSY };
+    var p11 = { x: isoX(wx2+1, wz2+1) - originSX, y: isoY(wx2+1, wz2+1, h11) - originSY };
+    var p01 = { x: isoX(wx2,   wz2+1) - originSX, y: isoY(wx2,   wz2+1, h01) - originSY };
+
+    var bio = biomeAt(wx2+0.5, wz2+0.5);
+    var n = noise2(wx2*0.31+7.7, wz2*0.31-3.3);
+    var sh = tileShade(wx2+0.5, wz2+0.5, (h00+h10+h11+h01)*0.25);
+
+    var col;
+    if (bio === 'road')       col = tok('road', sh * (0.96 + n*0.10));
+    else if (bio === 'stone') col = tok('stone', sh * (0.98 + n*0.06));
+    else if (bio === 'forest')col = tok('forest', sh * (0.94 + n*0.14));
+    else if (bio === 'pasture')col= tok('pasture', sh * (0.96 + n*0.12));
+    else                      col = tok('meadow', sh * (0.95 + n*0.14));
+
+    g.beginPath();
+    g.moveTo(p00.x, p00.y);
+    g.lineTo(p10.x, p10.y);
+    g.lineTo(p11.x, p11.y);
+    g.lineTo(p01.x, p01.y);
+    g.closePath();
+    g.fillStyle = col;
+    g.fill();
+    g.strokeStyle = col;
+    g.lineWidth = 1.1;
+    g.stroke();
+
+    /* 细碎点缀：草地上的花、石头上的苔 */
+    if (bio === 'pasture' || bio === 'meadow'){
+      var r = hash2(wx2*13.1, wz2*7.3);
+      if (r > 0.86){
+        var cx = (p00.x+p10.x+p11.x+p01.x)*0.25;
+        var cy = (p00.y+p10.y+p11.y+p01.y)*0.25;
+        g.fillStyle = r > 0.95 ? 'rgba(255,252,240,.75)' : 'rgba(250,226,214,.60)';
+        g.beginPath();
+        g.arc(cx + (r-0.9)*10, cy + (r-0.9)*4, 1.5, 0, TAU);
+        g.fill();
+      }
+    }
+  }
+
+  return { canvas: cv, originSX: originSX, originSY: originSY, i:i, j:j, scale:scale, key: chunkKey(i,j) };
+}
+
+function chunkOf(x,z){ return { i: Math.floor(x/CS), j: Math.floor(z/CS) }; }
+
+function neededChunks(){
+  var c=camIso(),pad=48,need={};
+  var halfX=(VW/2+pad)/cam.zoom,halfY=(VH/2+pad)/cam.zoom+ELEV_PAD;
+  var span=halfX/TW+halfY/TH;
+  for(var j=Math.floor((cam.z-span)/CS);j<=Math.floor((cam.z+span)/CS);j++){
+    for(var i=Math.floor((cam.x-span)/CS);i<=Math.floor((cam.x+span)/CS);i++){
+      var left=VW*.5+(isoX(i*CS,(j+1)*CS)-MARGIN-c.sx)*cam.zoom;
+      var top=VH*.5+(isoY(i*CS,j*CS,0)-MARGIN-ELEV_PAD-c.sy)*cam.zoom;
+      if(left>VW+pad||left+CHW*cam.zoom< -pad||top>VH+pad||top+CHH*cam.zoom< -pad)continue;
+      need[chunkKey(i,j)]={i:i,j:j};
+    }
+  }
+  return need;
+}
+function releaseChunk(ch){ch.canvas.width=0;ch.canvas.height=0}
+function chunkScale(count){
+  var preferred=cam.zoom<.6?.375:cam.zoom<.9?.5:1;
+  var levels=[1,.5,.375,.25,.1875,.125,.09375,.0625];
+  for(var level=0;level<levels.length;level++){
+    var scale=levels[level];
+    if(scale<=preferred&&count*Math.ceil(CHW*scale)*Math.ceil(CHH*scale)*4<=48*1024*1024)return scale;
+  }
+  return levels[levels.length-1];
+}
+function streamChunks(){
+  var c = chunkOf(cam.x, cam.z), need=neededChunks();
+  var scale=chunkScale(Object.keys(need).length);
+
+  chunkOrder.length = 0;
+  for (var k in chunks){
+    if (need[k]) chunkOrder.push(k);
+  }
+  /* 释放视野外的 */
+  var stale = [];
+  for (k in chunks){
+    if (!need[k]) stale.push(k);
+  }
+  var s;
+  for (s=0; s<stale.length; s++){releaseChunk(chunks[stale[s]]);delete chunks[stale[s]]}
+
+  /* 缺的补上，一帧最多两块，避免卡顿 */
+  var budget = 2;
+  var toAdd = [];
+  for (k in need){
+    if (!chunks[k]||chunks[k].scale!==scale) toAdd.push(need[k]);
+  }
+  toAdd.sort(function(a,b){
+    var da = (chunks[chunkKey(a.i,a.j)]?1000:0)+Math.abs(a.i - c.i) + Math.abs(a.j - c.j);
+    var db = (chunks[chunkKey(b.i,b.j)]?1000:0)+Math.abs(b.i - c.i) + Math.abs(b.j - c.j);
+    return da - db;
+  });
+  for (s=0; s<toAdd.length && budget>0; s++){
+    var key=chunkKey(toAdd[s].i,toAdd[s].j),previous=chunks[key];
+    chunks[key] = makeChunk(toAdd[s].i, toAdd[s].j,scale);
+    if(previous)releaseChunk(previous);
+    budget--;
+  }
+}
+
+function drawChunks(){
+  var c = camIso();
+  var ordered=Object.values(chunks).sort(function(a,b){return a.i+a.j-b.i-b.j||a.i-b.i});
+  for (var index=0;index<ordered.length;index++){
+    var ch = ordered[index];
+    var sx = VW*0.5 + (ch.originSX - c.sx) * cam.zoom;
+    var sy = VH*0.5 + (ch.originSY - c.sy) * cam.zoom;
+    ctx.drawImage(ch.canvas, sx, sy, CHW*cam.zoom, CHH*cam.zoom);
+  }
+}
+
+/* ============================================================
+   7 · 实体
+   羊、僧人、树、房子在结构上是同一种东西：
+   { id, module, x, z, y, update, draw }
+   这样跨模组交互才写得出来。
+   ============================================================ */
+var entities = [];
+var nextId = 1;
+
+function addEntity(e){
+  e.id = nextId++;
+  e.y = (e.y === undefined) ? terrainH(e.x, e.z) : e.y;
+  entities.push(e);
+  return e;
+}
+function removeEntitiesOfModule(mod){
+  for (var i=entities.length-1; i>=0; i--){
+    if (entities[i].module === mod) entities.splice(i,1);
+  }
+}
+
+/* ---------- 通用绘制工具 ---------- */
+function fillQuad(pts, color){
+  var i, p = [];
+  for (i=0;i<pts.length;i++){
+    p.push(toScreen(pts[i][0], pts[i][1], pts[i][2]));
+  }
+  ctx.beginPath();
+  ctx.moveTo(p[0].x, p[0].y);
+  for (i=1;i<p.length;i++) ctx.lineTo(p[i].x, p[i].y);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+function groundShadow(sx, sy, w, alpha){
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.scale(1, 0.38);
+  var g = ctx.createRadialGradient(0,0,1,0,0,w);
+  g.addColorStop(0, 'rgba(48,52,36,'+(alpha*0.55).toFixed(3)+')');
+  g.addColorStop(1, 'rgba(48,52,36,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0,0,w,0,TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+/* ============================================================
+   8 · 模组
+   每个模组只做两件事：声明元信息，往世界里放实体。
+   颜色一律走 TOKENS，时间一律读 Clock。
+   ============================================================ */
+var modules = {};
+
+function defineModule(meta, spawn){
+  modules[meta.id] = { meta: meta, spawn: spawn, loaded: false };
+}
+
+function loadModule(id){
+  var m = modules[id];
+  if (!m || m.loaded) return;
+  m.loaded = true;
+  m.spawn();
+}
+function unloadModule(id){
+  var m = modules[id];
+  if (!m || !m.loaded) return;
+  removeEntitiesOfModule(id);
+  m.loaded = false;
+}
+
+/* ---------- 羊 ---------- */
+function drawSheep(e, sx, sy, s){
+  var t = e.t || 0;
+  var bob = Math.sin(t*2.1 + e.seed) * 0.6;
+  var body = 13 * s;
+  groundShadow(sx, sy, body*0.85, 0.9);
+
+  /* 腿 */
+  ctx.fillStyle = '#8A765E';
+  var lp = Math.sin(t*7 + e.seed) * 2 * s;
+  ctx.fillRect(sx - 7*s, sy - 8*s - lp, 3*s, 9*s);
+  ctx.fillRect(sx + 4*s, sy - 8*s + lp, 3*s, 9*s);
+
+  /* 毛团 */
+  var c = e.tint || '#F4EBD8';
+  var c2 = e.tintDark || '#DFCFB2';
+  ctx.fillStyle = c2;
+  ctx.beginPath(); ctx.ellipse(sx, sy - 15*s + bob, body*1.02, body*0.74, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = c;
+  ctx.beginPath(); ctx.ellipse(sx - 1*s, sy - 16*s + bob, body*0.94, body*0.68, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(sx - 8*s, sy - 20*s + bob, 6.5*s, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(sx + 7*s, sy - 21*s + bob, 6.0*s, 0, TAU); ctx.fill();
+
+  /* 头 */
+  var hx = sx + (e.dir>0 ? 11*s : -11*s);
+  var hy = sy - 25*s + bob;
+  ctx.fillStyle = '#8A765E';
+  ctx.beginPath(); ctx.ellipse(hx, hy, 6.4*s, 5.6*s, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#F0E2CC';
+  ctx.beginPath(); ctx.ellipse(hx + (e.dir>0?1.4*s:-1.4*s), hy + 1.2*s, 4.0*s, 3.4*s, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#3D332A';
+  ctx.beginPath(); ctx.arc(hx + 1.6*s, hy - 0.6*s, 1.1*s, 0, TAU); ctx.fill();
+}
+
+/* ---------- 僧人 ---------- */
+function drawMonk(e, sx, sy, s){
+  var t = e.t || 0;
+  var walk = e.walkT || 0;
+  var sway = Math.sin(walk)*1.2*s;
+  var bob = Math.abs(Math.sin(walk))*1.6*s;
+  groundShadow(sx, sy, 12*s, 0.85);
+
+  var H = 34*s;
+  ctx.save();
+  ctx.translate(sx + sway, sy - bob);
+
+  /* 袍 */
+  ctx.beginPath();
+  ctx.moveTo(-7.5*s, -H*0.62);
+  ctx.quadraticCurveTo(-11*s, -H*0.2, -10*s, 0);
+  ctx.quadraticCurveTo(0, 2*s, 10*s, 0);
+  ctx.quadraticCurveTo(11*s, -H*0.2, 7.5*s, -H*0.62);
+  ctx.closePath();
+  var gr = ctx.createLinearGradient(-10*s, -H, 10*s, 0);
+  gr.addColorStop(0, '#F4F1E6');
+  gr.addColorStop(1, '#C9C4B4');
+  ctx.fillStyle = gr;
+  ctx.fill();
+
+  /* 腰带 */
+  ctx.fillStyle = '#8E8672';
+  ctx.fillRect(-8.6*s, -H*0.44, 17.2*s, 3.2*s);
+
+  /* 头 */
+  var hy = -H*0.78;
+  ctx.fillStyle = '#E3B992';
+  ctx.beginPath(); ctx.ellipse(0, hy, 8.6*s, 8.9*s, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#F7D8B8';
+  ctx.beginPath(); ctx.ellipse(-0.6*s, hy - 0.6*s, 7.6*s, 8.0*s, 0, 0, TAU); ctx.fill();
+
+  /* 眼（背面时不画） */
+  if (!e.back){
+    ctx.fillStyle = '#3A2F26';
+    ctx.beginPath(); ctx.arc(-3*s, hy + 0.6*s, 1.05*s, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc( 3*s, hy + 0.6*s, 1.05*s, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(226,150,134,.30)';
+    ctx.beginPath(); ctx.ellipse(-5.4*s, hy + 4*s, 2.2*s, 1.5*s, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse( 5.4*s, hy + 4*s, 2.2*s, 1.5*s, 0, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ---------- 树 ---------- */
+function drawTree(e, sx, sy, s){
+  groundShadow(sx, sy, 14*s, 0.75);
+  ctx.fillStyle = '#6B5334';
+  ctx.fillRect(sx - 2.2*s, sy - 26*s, 4.4*s, 26*s);
+  var blobs = [[0,-38,15],[-10,-31,11],[10,-31,11],[-4,-46,10],[6,-45,10]];
+  ctx.fillStyle = '#3D5A3E';
+  for (var i=0;i<blobs.length;i++){
+    ctx.beginPath();
+    ctx.arc(sx + blobs[i][0]*s, sy + blobs[i][1]*s, blobs[i][2]*s, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#4C6C48';
+  for (i=0;i<blobs.length;i++){
+    ctx.beginPath();
+    ctx.arc(sx + blobs[i][0]*s - 2*s, sy + blobs[i][1]*s - 2.5*s, blobs[i][2]*0.72*s, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(150,190,140,.18)';
+  ctx.beginPath();
+  ctx.arc(sx - 4*s, sy - 44*s, 8*s, 0, TAU);
+  ctx.fill();
+}
+
+/* ---------- 山门（模组自带建筑，但用世界的令牌取色） ---------- */
+function drawGate(e, sx, sy, s){
+  var w = 15*s, h = 30*s;
+  groundShadow(sx, sy, w*1.3, 0.8);
+
+  /* 台基 */
+  fillQuad([
+    [e.x-1.6, e.y,      e.z-1.6],
+    [e.x+1.6, e.y,      e.z-1.6],
+    [e.x+1.6, e.y,      e.z+1.6],
+    [e.x-1.6, e.y,      e.z+1.6]
+  ], tok('stoneDark', 0.96));
+  fillQuad([
+    [e.x-1.6, e.y+0.18, e.z-1.6],
+    [e.x+1.6, e.y+0.18, e.z-1.6],
+    [e.x+1.6, e.y+0.18, e.z+1.6],
+    [e.x-1.6, e.y+0.18, e.z+1.6]
+  ], tok('stone', 1.02));
+
+  /* 柱 */
+  ctx.fillStyle = tok('wood', 0.92);
+  ctx.fillRect(sx - w, sy - h, 4.5*s, h);
+  ctx.fillRect(sx + w - 4.5*s, sy - h, 4.5*s, h);
+  ctx.fillStyle = 'rgba(60,44,30,.30)';
+  ctx.fillRect(sx + w - 2*s, sy - h, 2*s, h);
+
+  /* 横梁 */
+  ctx.fillStyle = tok('wood', 0.86);
+  ctx.fillRect(sx - w, sy - h - 5*s, w*2, 5*s);
+
+  /* 屋顶（两片斜面） */
+  ctx.fillStyle = tok('roof', 1.06);
+  ctx.beginPath();
+  ctx.moveTo(sx - w*1.35, sy - h - 5*s);
+  ctx.lineTo(sx, sy - h - 20*s);
+  ctx.lineTo(sx + w*1.35, sy - h - 5*s);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = tok('roof', 0.86);
+  ctx.beginPath();
+  ctx.moveTo(sx - w*1.35, sy - h - 5*s);
+  ctx.lineTo(sx - w*1.18, sy - h - 2.4*s);
+  ctx.lineTo(sx + w*1.18, sy - h - 2.4*s);
+  ctx.lineTo(sx + w*1.35, sy - h - 5*s);
+  ctx.closePath();
+  ctx.fill();
+
+  /* 檐口高光 */
+  ctx.strokeStyle = 'rgba(255,246,226,.30)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(sx - w*1.35, sy - h - 5*s);
+  ctx.lineTo(sx, sy - h - 20*s);
+  ctx.lineTo(sx + w*1.35, sy - h - 5*s);
+  ctx.stroke();
+}
+
+/* ============================================================
+   9 · 两个模组
+   ============================================================ */
+defineModule({ id:'pasture', name:'牧场', version:'0.1.0' }, function(){
+  var R = rng(20260001);
+  var i;
+  for (i=0;i<14;i++){
+    var a = R()*TAU;
+    var r = Math.sqrt(R()) * 11;
+    var x = PASTURE.x + Math.cos(a)*r;
+    var z = PASTURE.z + Math.sin(a)*r;
+    var faces = ['#F4EBD8','#E7D6B8','#CFDBD4','#F3D2CA','#CFD9BE','#FBF6EA'];
+    addEntity({
+      module:'pasture', kind:'sheep', x:x, z:z,
+      dir: R()>0.5?1:-1,
+      seed: R()*TAU,
+      tint: faces[(R()*faces.length)|0],
+      tintDark: '#D8C8AC',
+      t: R()*10,
+      home: { x:x, z:z },
+      img: drawSheep,
+      update: function(dt, self){
+        self.t += dt;
+        var dx = self.tx - self.x;
+        var dz = self.tz - self.z;
+        var d = Math.hypot(dx,dz);
+        if (self.wait > 0){
+          self.wait -= dt;
+          return;
+        }
+        if (d < 0.25){
+          var aa = R()*TAU, rr = 1 + R()*3.5;
+          self.tx = clamp(self.home.x + Math.cos(aa)*rr, PASTURE.x-13, PASTURE.x+13);
+          self.tz = clamp(self.home.z + Math.sin(aa)*rr, PASTURE.z-13, PASTURE.z+13);
+          self.wait = 1.2 + R()*4;
+        } else {
+          self.x += dx/d * 0.9 * dt;
+          self.z += dz/d * 0.9 * dt;
+          self.dir = dx > 0 ? 1 : -1;
+          self.y = terrainH(self.x, self.z);
+        }
+      }
+    });
+    var e = entities[entities.length-1];
+    e.tx = e.x; e.tz = e.z; e.wait = R()*3;
+  }
+  /* 牧场围栏桩 */
+  for (i=0;i<10;i++){
+    var ang = i/10*TAU;
+    addEntity({
+      module:'pasture', kind:'post',
+      x: PASTURE.x + Math.cos(ang)*13,
+      z: PASTURE.z + Math.sin(ang)*13,
+      img: function(e,sx,sy,s){
+        ctx.fillStyle = '#B79A72';
+        ctx.fillRect(sx-1.6*s, sy-9*s, 3.2*s, 9*s);
+      }
+    });
+  }
+});
+
+defineModule({ id:'temple', name:'山寺', version:'0.1.0' }, function(){
+  var R = rng(20260002);
+  /* 山门 */
+  addEntity({
+    module:'temple', kind:'gate',
+    x: TEMPLE.x - 6, z: TEMPLE.z + 10,
+    img: drawGate
+  });
+  /* 松林 */
+  var i;
+  for (i=0;i<34;i++){
+    var a = R()*TAU;
+    var r = 6 + Math.sqrt(R())*12;
+    var x = TEMPLE.x + Math.cos(a)*r;
+    var z = TEMPLE.z + Math.sin(a)*r;
+    if (Math.hypot(x-(TEMPLE.x-6), z-(TEMPLE.z+10)) < 3) continue;
+    addEntity({
+      module:'temple', kind:'tree', x:x, z:z,
+      scale: 0.8 + R()*0.7,
+      img: drawTree
+    });
+  }
+  /* 同修 */
+  for (i=0;i<5;i++){
+    var aa = R()*TAU;
+    var rr = 2 + R()*4;
+    var mx = TEMPLE.x + Math.cos(aa)*rr;
+    var mz = TEMPLE.z + Math.sin(aa)*rr;
+    addEntity({
+      module:'temple', kind:'monk', x:mx, z:mz,
+      back: R()>0.4, walkT: R()*TAU, t: R()*10,
+      img: drawMonk,
+      update: function(dt, self){
+        self.t += dt;
+        self.walkT += dt * (self.moving ? 5.4 : 0.9);
+        if (self.moveT === undefined) self.moveT = 1 + Math.random()*3;
+        self.moveT -= dt;
+        if (self.moveT <= 0){
+          self.moving = !self.moving;
+          self.moveT = 2 + Math.random()*4;
+        }
+        if (self.moving){
+          var ang2 = Math.sin(self.t*0.21) * Math.PI * 2;
+          self.x += Math.cos(ang2) * 0.42 * dt;
+          self.z += Math.sin(ang2) * 0.42 * dt;
+          var dd = Math.hypot(self.x-TEMPLE.x, self.z-TEMPLE.z);
+          if (dd > 7){
+            self.x = TEMPLE.x + (self.x-TEMPLE.x)/dd*7;
+            self.z = TEMPLE.z + (self.z-TEMPLE.z)/dd*7;
+          }
+          self.y = terrainH(self.x, self.z);
+        }
+      }
+    });
+  }
+});
+
+/* 野花与散树，属于"世界"自己，不属于任何模组 */
+function scatterWorld(){
+  var R = rng(777001);
+  var i;
+  for (i=0;i<120;i++){
+    var x = -55 + R()*110;
+    var z = -60 + R()*110;
+    var bio = biomeAt(x,z);
+    if (bio === 'stone' || bio === 'road') continue;
+    if (Math.hypot(x-PASTURE.x, z-PASTURE.z) < PASTURE.r) continue;
+    if (Math.hypot(x-TEMPLE.x, z-TEMPLE.z) < 9) continue;
+    addEntity({
+      module:'world', kind:'tree', x:x, z:z,
+      scale: 0.65 + R()*0.85,
+      img: drawTree
+    });
+  }
+}
+
+/* ============================================================
+   10 · 绘制与排序
+   ============================================================ */
+var VIEW_PAD = 260;
+
+function render(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+
+  /* 天空：随光变色 */
+  var hr = Clock.hour();
+  var lg = lightAt(hr);
+  var skyTop = 'rgb('+(lg[0]*0.52|0)+','+(lg[1]*0.60|0)+','+(lg[2]*0.74|0)+')';
+  var skyBot = 'rgb('+(lg[0]*0.92|0)+','+(lg[1]*0.96|0)+','+(lg[2]*0.86|0)+')';
+  var sk = ctx.createLinearGradient(0,0,0,VH);
+  sk.addColorStop(0, skyTop);
+  sk.addColorStop(1, skyBot);
+  ctx.fillStyle = sk;
+  ctx.fillRect(0,0,VW,VH);
+
+  drawChunks();
+
+  /* 实体按深度排序，只画视野附近的 */
+  var vis = [];
+  var i, e, p;
+  for (i=0;i<entities.length;i++){
+    e = entities[i];
+    var ground=chunkOf(e.x,e.z);
+    if(!chunks[chunkKey(ground.i,ground.j)])continue;
+    p = toScreen(e.x, e.y, e.z);
+    if (p.x < -VIEW_PAD || p.x > VW+VIEW_PAD) continue;
+    if (p.y < -VIEW_PAD*1.4 || p.y > VH+VIEW_PAD) continue;
+    e._p = p;
+    e._d = (e.x + e.z) * 100 + e.y;
+    vis.push(e);
+  }
+  vis.sort(function(a,b){ return a._d - b._d; });
+
+  for (i=0;i<vis.length;i++){
+    e = vis[i];
+    e.img(e, e._p.x, e._p.y, (e.scale || 1) * cam.zoom);
+  }
+
+  /* 全局光照：一遍 multiply 把两个模组压进同一个太阳 */
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = 'rgb('+lg[0]+','+lg[1]+','+lg[2]+')';
+  ctx.fillRect(0,0,VW,VH);
+
+  /* 夜晚的冷调，黄昏的暖雾 */
+  var aa = ambientAlpha(hr);
+  if (aa > 0.01){
+    ctx.globalCompositeOperation = 'source-over';
+    var cold = hr < 6 || hr > 19;
+    var g2 = ctx.createRadialGradient(VW*0.5, VH*0.45, Math.min(VW,VH)*0.15, VW*0.5, VH*0.5, Math.max(VW,VH)*0.78);
+    if (cold){
+      g2.addColorStop(0, 'rgba(40,52,88,'+(aa*0.10).toFixed(3)+')');
+      g2.addColorStop(1, 'rgba(26,32,58,'+(aa*0.92).toFixed(3)+')');
+    } else {
+      g2.addColorStop(0, 'rgba(255,196,140,'+(aa*0.06).toFixed(3)+')');
+      g2.addColorStop(1, 'rgba(150,96,70,'+(aa*0.55).toFixed(3)+')');
+    }
+    ctx.fillStyle = g2;
+    ctx.fillRect(0,0,VW,VH);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+/* ============================================================
+   11 · 输入
+   ============================================================ */
+var drag = null,pointers=new Map(),pinch=null;
+function clearInput(){drag=null;pinch=null;pointers.clear();keys={};canvas.classList.remove('drag')}
+function distanceBetweenTouches(){var ps=Array.from(pointers.values());return Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y)||1}
+function setZoom(value){cam.gzoom=clamp(value,.35,2.4)}
+function markPlace(id){document.querySelectorAll('.places button').forEach(function(button){button.setAttribute('aria-pressed',String(button.id===id))})}
+function visitPlace(id){
+  clearInput();
+  var destination=id==='goPasture'?PASTURE:id==='goTemple'?TEMPLE:{x:3,z:-13};
+  cam.x=cam.gx=destination.x;cam.z=cam.gz=destination.z;
+  cam.zoom=cam.gzoom=id==='goOverview'?clamp(Math.min((VW-48)/1100,(VH-140)/540),.35,1):1.5;
+  markPlace(id);
+}
+function localPt(t){
+  var r = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : {left:0,top:0};
+  return { x: t.clientX - r.left, y: t.clientY - r.top };
+}
+canvas.addEventListener('pointerdown', function(ev){
+  var point=localPt(ev);pointers.set(ev.pointerId,point);markPlace('');
+  if(pointers.size>1){drag=null;pinch={distance:distanceBetweenTouches(),zoom:cam.gzoom};return}
+  drag = {x:point.x,y:point.y,id:ev.pointerId};
+  canvas.classList.add('drag');
+  if (canvas.setPointerCapture) canvas.setPointerCapture(ev.pointerId);
+});
+canvas.addEventListener('pointermove', function(ev){
+  var p = localPt(ev);
+  if(pointers.has(ev.pointerId))pointers.set(ev.pointerId,p);
+  if(pinch){if(pointers.size>1)setZoom(pinch.zoom*distanceBetweenTouches()/pinch.distance);return}
+  if (!drag||drag.id!==ev.pointerId) return;
+  var dx = p.x - drag.x, dy = p.y - drag.y;
+  drag = {x:p.x,y:p.y,id:ev.pointerId};
+  /* 屏幕位移反解回世界位移：把 iso 的 sx/sy 反推 */
+  var wx = (dx / cam.zoom) / TW + (dy / cam.zoom) / TH;
+  var wz = (dy / cam.zoom) / TH - (dx / cam.zoom) / TW;
+  cam.gx -= wx * 1.0;
+  cam.gz -= wz * 1.0;
+  cam.x = cam.gx;
+  cam.z = cam.gz;
+});
+function endDrag(ev){
+  pointers.delete(ev.pointerId);
+  if(pinch){if(pointers.size===0)pinch=null;canvas.classList.remove('drag');return}
+  if(drag&&drag.id!==ev.pointerId)return;
+  drag = null;
+  canvas.classList.remove('drag');
+}
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('wheel', function(ev){
+  ev.preventDefault();
+  setZoom(cam.gzoom*Math.exp(-ev.deltaY*.0012));markPlace('');
+}, { passive:false });
+
+/* 键盘平移，方便调试 */
+var keys = {};
+window.addEventListener('keydown', function(ev){
+  if(ev.isComposing||(ev.target.closest&&ev.target.closest('input,textarea,select,[contenteditable="true"]')))return;
+  keys[ev.key.toLowerCase()] = true;
+  if(ev.key.startsWith('Arrow'))ev.preventDefault();
+});
+window.addEventListener('keyup',   function(ev){ keys[ev.key.toLowerCase()] = false; });
+window.addEventListener('blur',clearInput);
+document.addEventListener('visibilitychange',function(){clearInput();lastT=0});
+document.getElementById('goPasture').onclick=function(){visitPlace('goPasture')};
+document.getElementById('goTemple').onclick=function(){visitPlace('goTemple')};
+document.getElementById('goOverview').onclick=function(){visitPlace('goOverview')};
+document.getElementById('zoomOut').onclick=function(){setZoom(cam.gzoom/1.25);markPlace('')};
+document.getElementById('zoomIn').onclick=function(){setZoom(cam.gzoom*1.25);markPlace('')};
+
+/* ============================================================
+   12 · 主循环
+   ============================================================ */
+var lastT = 0;
+var statEl = document.getElementById('hudStat');
+var timeEl = document.getElementById('hudTime');
+var acc = 0;
+
+function frame(now){
+  if(document.hidden){lastT=0;PLAT.raf(frame);return}
+  var dt = lastT ? Math.min(0.05, (now - lastT)/1000) : 0.016;
+  lastT = now;
+
+  Clock.update(dt);
+
+  /* 键pan */
+  var ps = 9 * dt;
+  if (keys['a'] || keys['arrowleft'])  cam.gx -= ps;
+  if (keys['d'] || keys['arrowright']) cam.gx += ps;
+  if (keys['w'] || keys['arrowup'])    cam.gz -= ps;
+  if (keys['s'] || keys['arrowdown'])  cam.gz += ps;
+
+  /* 平滑 */
+  var k = 1 - Math.pow(0.0006, dt);
+  cam.x += (cam.gx - cam.x) * k;
+  cam.z += (cam.gz - cam.z) * k;
+  cam.zoom += (cam.gzoom - cam.zoom) * k;
+
+  var i;
+  for (i=0;i<entities.length;i++){
+    if (entities[i].update) entities[i].update(dt, entities[i]);
+  }
+
+  streamChunks();
+  render();
+
+  acc += dt;
+  if (acc > 0.4){
+    acc = 0;
+    if (timeEl) timeEl.textContent = Clock.label();
+    if (statEl){
+      var n = 0;
+      for (var kk in chunks) n++;
+      statEl.textContent = '分块 ' + n + ' · 实体 ' + entities.length +
+        ' · fps ' + Math.round(1/Math.max(dt,0.001));
+    }
+  }
+
+  PLAT.raf(frame);
+}
+
+/* ============================================================
+   13 · 启动
+   ============================================================ */
+function boot(){
+  resize();
+  visitPlace('goOverview');
+  document.body.classList.toggle('debug',new URLSearchParams(location.search).has('debug'));
+  if (window.addEventListener) window.addEventListener('resize', resize);
+
+  scatterWorld();
+  loadModule('pasture');
+  loadModule('temple');
+
+  streamChunks();
+  PLAT.raf(frame);
+}
+
+boot();
+
+})();
+</script>
+</body>
+</html>

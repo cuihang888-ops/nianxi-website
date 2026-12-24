@@ -4,6 +4,7 @@ const ECONOMY = require("./preview-economy.cjs");
 const Roads = require("./preview-roads.cjs");
 const { FESTIVALS, ALBUM_CATALOG } = require("./preview-discovery.cjs");
 const { computeSky } = require("./preview-sky.cjs");
+const OpenWorld = require("./open-world-state.cjs");
 const BOND = ECONOMY.BOND;
 const FEST_REWARD = ECONOMY.festivalReward;
 const MILESTONES = ECONOMY.milestones;
@@ -89,7 +90,7 @@ function validDays(days, month) {
 function validateState(state) {
   try {
     const keys = ["coins", "jingxinDate", "signin", "quests", "home", "latestDay"];
-    if (!fields(state, keys, ["horse", "album", "festJoined", "lit", "trialSupplyClaimed", "playerRoads"])
+    if (!fields(state, keys, ["horse", "album", "festJoined", "lit", "trialSupplyClaimed", "playerRoads", "openWorld"])
       || !validCoins(state.coins)
       || !optionalDate(state.jingxinDate) || !optionalDate(state.latestDay)
       || !dataKeys(state.signin, ["month", "days", "last"])
@@ -110,6 +111,7 @@ function validateState(state) {
     if (Object.hasOwn(state, "lit") && !record(state.lit, Object.keys(ECONOMY.DAMS), value => value === true)) return false;
     if (Object.hasOwn(state, "trialSupplyClaimed") && state.trialSupplyClaimed !== true) return false;
     if (Object.hasOwn(state, "playerRoads") && !record(state.playerRoads, ["ruili"], Roads.validateRoads)) return false;
+    if (Object.hasOwn(state, "openWorld") && !OpenWorld.validateOpenWorld(state.openWorld)) return false;
     return true;
   } catch { return false; }
 }

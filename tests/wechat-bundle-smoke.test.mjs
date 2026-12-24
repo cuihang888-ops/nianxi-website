@@ -30,7 +30,7 @@ async function diagnosticBundle(t) {
     },
   });
   // Exercise the platform diagnostic bundle independently of Muse's game renderer.
-  await fs.writeFile(path.join(fixture, "wechat", "game-entry.js"), 'export { createDiagnostics as createGame } from "./platform/diagnostics.js";\n');
+  await fs.writeFile(path.join(fixture, "wechat", "fusion-entry.js"), 'export { createDiagnostics as createGame } from "./platform/diagnostics.js";\n');
   const report = await buildWechat({ projectRoot: fixture });
   assert.ok(report.files.some(file => file.path === "game.js"));
   assert.equal(report.modules.includes("wechat/game.js"), true);
