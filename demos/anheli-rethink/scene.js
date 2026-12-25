@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // 安和里比例样片: 1 world unit = 1 metre everywhere.
 // Person 1.7m, door 2.1m, market shop 3.5m high, 1亩=666.67m²,
@@ -33,7 +34,12 @@ sun.shadow.camera.far=1600;sun.shadow.bias=-0.0002;sun.shadow.normalBias=.4;
 scene.add(sun,sun.target);
 
 const rand=(seed=>()=>{seed=(seed*16807)%2147483647;return seed/2147483647;})(20261225);
-const mat=(color,rough=.95)=>new THREE.MeshStandardMaterial({color,roughness:rough});
+const _matCache2=new Map();
+const mat=(color,rough=.95)=>{
+  const key=color+'|'+rough;
+  if(!_matCache2.has(key))_matCache2.set(key,new THREE.MeshStandardMaterial({color,roughness:rough}));
+  return _matCache2.get(key);
+};
 
 function canvasTexture(draw,w=256,h=256,rx=1,ry=1){
   const c=document.createElement('canvas');c.width=w;c.height=h;
@@ -198,7 +204,7 @@ label('瑞丽集市',0,26,-60,2);
 // ---- people (1.7m) ----
 const _geoCache=new Map(),_matCache=new Map();
 function cachedGeo(key,make){if(!_geoCache.has(key))_geoCache.set(key,make());return _geoCache.get(key);}
-function cachedMat(color){if(!_matCache.has(color))_matCache.set(color,mat(color));return _matCache.get(color);}
+function cachedMat(color){if(!_matCache2.has(color))_matCache2.set(color,mat(color));return _matCache2.get(color);}
 function person(x,z,coat,trim='#f2e4c8',scale=1,style=0){
   const g=new THREE.Group();
   const skin=mat('#eebd94'),dark=mat('#2e2620');
@@ -245,7 +251,7 @@ function person(x,z,coat,trim='#f2e4c8',scale=1,style=0){
     add(new THREE.Mesh(new THREE.ConeGeometry(.17,.14,16),mat('#c9a854')),0,1.83,0);
   }
   g.position.set(x,heightAt(x,z),z);g.scale.setScalar(scale);
-  g.rotation.y=rand()*6.28;scene.add(g);return g;
+  g.rotation.y=rand()*6.28;scene.add(g);return mergeGroup(g);
 }
 const hero=person(9,-52,'#d96f4e','#7a4a6b',1,0);hero.rotation.y=2.6;
 label('安和里村民',9,3.6,-52,.5);
@@ -585,6 +591,37 @@ function mesh(geo,mat,x=0,y=0,z=0,parent=scene){
 function tbox(w,h,d,color,x,y,z,parent=scene){
   return mesh(new THREE.BoxGeometry(w,h,d),mat(color),x,y,z,parent);
 }
+
+function mergeGroup(g){
+  g.updateMatrixWorld(true);
+  const inv=new THREE.Matrix4().copy(g.matrixWorld).invert();
+  const byMat=new Map(),removable=[];
+  g.traverse(child=>{
+    if(child===g||!child.isMesh||child.isInstancedMesh)return;
+    if(!child.geometry||!child.material||Array.isArray(child.material))return;
+    if(child.material.transparent||child.material.emissiveIntensity>0)return;
+    const local=new THREE.Matrix4().multiplyMatrices(inv,child.matrixWorld);
+    const geo=child.geometry.clone().applyMatrix4(local);
+    const key=child.material.uuid;
+    if(!byMat.has(key))byMat.set(key,{material:child.material,geos:[]});
+    byMat.get(key).geos.push(geo);removable.push(child);
+  });
+  for(const {material,geos} of byMat.values()){
+    if(geos.length<3)continue;
+    try{
+      const merged=mergeGeometries(geos,false);
+      if(!merged)continue;
+      const mesh=new THREE.Mesh(merged,material);
+      mesh.receiveShadow=true;g.add(mesh);
+    }catch(e){}
+  }
+  for(const child of removable){
+    const entry=byMat.get(child.material.uuid);
+    if(entry&&entry.geos.length>=3)child.parent&&child.parent.remove(child);
+  }
+  return g;
+}
+
 function templateHouse(x,z,ry,roofColor='#5f8266',s=1.35){
   const g=new THREE.Group();g.position.set(x,heightAt(x,z),z);g.rotation.y=ry;g.scale.setScalar(s);scene.add(g);
   const body=mesh(new THREE.BoxGeometry(7.6,3.9,5.6),plasterMat,0,1.95,0,g);
@@ -660,7 +697,7 @@ function templateHouse(x,z,ry,roofColor='#5f8266',s=1.35){
     tbox(.3,.1,.3,'#a83f2a',px,3.14,3.05,g);
     tbox(.06,.42,.06,'#c94f3d',px,2.32,3.05,g);
   }
-  return g;
+  return mergeGroup(g);
 }
 function templateStall(x,z,ry,canopyA,canopyB,s=1.15){
   const g=new THREE.Group();g.position.set(x,heightAt(x,z),z);g.rotation.y=ry;g.scale.setScalar(s);scene.add(g);
@@ -691,7 +728,7 @@ function templateStall(x,z,ry,canopyA,canopyB,s=1.15){
       mesh(new THREE.SphereGeometry(.19,12,10),mat(['#a8d49a','#e87a9a','#f2b04a'][f%3],.55),
         -1.9+b*1.05+(rand()-.5)*.5,.82,1.65+(rand()-.5)*.5,g);
   }
-  return g;
+  return mergeGroup(g);
 }
 function templateTree(x,z,s=1,blossom=false){
   const g=new THREE.Group();g.position.set(x,heightAt(x,z),z);g.scale.setScalar(s);scene.add(g);
@@ -718,7 +755,7 @@ function templateTree(x,z,s=1,blossom=false){
       mat(blossom?'#f0bcc8':'#7fae5a'),Math.cos(a)*r,.04,Math.sin(a)*r,g);
     petal.rotation.x=-Math.PI/2;petal.castShadow=false;
   }
-  return g;
+  return mergeGroup(g);
 }
 function templatePerson(x,z,coat,trim,ry=0,style=0,scale=.6){
   const g=new THREE.Group();g.position.set(x,heightAt(x,z),z);g.rotation.y=ry;g.scale.setScalar(scale);
@@ -757,7 +794,7 @@ function templatePerson(x,z,coat,trim,ry=0,style=0,scale=.6){
     mesh(new THREE.CylinderGeometry(.52,.56,.05,20),mat('#dcbc72'),0,2.52,0,g);
     mesh(new THREE.ConeGeometry(.3,.26,18),mat('#cda856'),0,2.66,0,g);
   }
-  return g;
+  return mergeGroup(g);
 }
 
 // place template quality across the full map
@@ -1052,6 +1089,46 @@ document.querySelectorAll('#actions button').forEach(b=>
   b.addEventListener('click',()=>act(b.dataset.act)));
 window.__trial={act,state:()=>G,player,quote:typeof quotePolygon==='function'?quotePolygon:null};
 
+// locked directions: Wanding / Longchuan open later, Ruili details first
+for(const [sx,sz,text] of [[430,MARKET.z+14,'畹町 · 待开放'],[-430,MARKET.z+14,'陇川 · 待开放'],[0,MARKET.z-120,'瑞丽集市']]){
+  const post=mesh(new THREE.CylinderGeometry(.18,.22,4.6,8),mat('#7a5636'),sx,heightAt(sx,sz)+2.3,sz);
+  const board=tbox(5.6,1.5,.22,'#8a6540',sx,heightAt(sx,sz)+4.1,sz);
+  label(text,sx,heightAt(sx,sz)+5.6,sz,.62);
+}
+
+// merge static scene-level meshes per material: one draw call per material
+{
+  scene.updateMatrixWorld(true);
+  const byMat=new Map(),removable=[];
+  for(const child of [...scene.children]){
+    if(!child.isMesh||child.isInstancedMesh||child.userData.keep)continue;
+    if(!child.geometry||!child.material||Array.isArray(child.material))continue;
+    if(child.material.transparent)continue;
+    const geo=child.geometry.clone().applyMatrix4(child.matrixWorld);
+    if(!geo.attributes.normal)geo.computeVertexNormals();
+    const key=child.material.uuid;
+    if(!byMat.has(key))byMat.set(key,{material:child.material,geos:[]});
+    byMat.get(key).geos.push(geo);
+    removable.push(child);
+  }
+  let mergedCount=0;
+  for(const {material,geos} of byMat.values()){
+    if(geos.length<4)continue;
+    try{
+      const merged=mergeGeometries(geos,false);
+      if(!merged)continue;
+      const mesh=new THREE.Mesh(merged,material);
+      mesh.castShadow=false;mesh.receiveShadow=true;mesh.userData.keep=true;
+      scene.add(mesh);mergedCount++;
+    }catch(e){/* keep originals on failure */}
+  }
+  if(mergedCount)for(const child of removable){
+    const entry=byMat.get(child.material.uuid);
+    if(entry&&entry.geos.length>=4)scene.remove(child);
+  }
+  window.__mergedMaterials=mergedCount;
+}
+
 // ---- camera rig: continuous zoom street -> overview ----
 const rig={target:new THREE.Vector3(0,1.6,-57),dist:15,yaw:.55,pitch:.34,goalTarget:new THREE.Vector3(0,1.6,-57),goalDist:15,goalYaw:.55,goalPitch:.34};
 const views={
@@ -1132,15 +1209,21 @@ addEventListener('resize',resize);resize();
 
 const clock=new THREE.Clock();
 let cullTimer=0;
+const CHUNK=128;
+let lastChunkKey='';
 function cullByDistance(){
   const far=rig.dist>420;
+  const pcx=Math.floor(rig.target.x/CHUNK),pcz=Math.floor(rig.target.z/CHUNK);
+  const key=far?'far':pcx+','+pcz;
+  if(key===lastChunkKey)return;
+  lastChunkKey=key;
+  const radius=rig.dist>160?2:1; // play view: 3x3 chunks; pulled back: 5x5
   for(const child of scene.children){
     if(child.isLight||child.userData.keep)continue;
     if(child.geometry){child.geometry.computeBoundingSphere();
       if(child.geometry.boundingSphere&&child.geometry.boundingSphere.radius>220){child.visible=true;continue;}}
-    const dx=child.position.x-rig.target.x,dz=child.position.z-rig.target.z;
-    const d2=dx*dx+dz*dz;
-    child.visible=far||d2<200*200;
+    const cx=Math.floor(child.position.x/CHUNK),cz=Math.floor(child.position.z/CHUNK);
+    child.visible=far||(Math.abs(cx-pcx)<=radius&&Math.abs(cz-pcz)<=radius);
   }
 }
 let heroT=0;

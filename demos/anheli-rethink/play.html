@@ -32425,6 +32425,167 @@ void main() {
     }
   };
 
+  // node_modules/three/examples/jsm/utils/BufferGeometryUtils.js
+  function mergeGeometries(geometries, useGroups = false) {
+    const isIndexed = geometries[0].index !== null;
+    const attributesUsed = new Set(Object.keys(geometries[0].attributes));
+    const morphAttributesUsed = new Set(Object.keys(geometries[0].morphAttributes));
+    const attributes = {};
+    const morphAttributes = {};
+    const morphTargetsRelative = geometries[0].morphTargetsRelative;
+    const mergedGeometry = new BufferGeometry();
+    mergedGeometry.morphTargetsRelative = morphTargetsRelative;
+    let offset = 0;
+    for (let i = 0; i < geometries.length; ++i) {
+      const geometry = geometries[i];
+      let attributesCount = 0;
+      let morphAttributesCount = 0;
+      if (isIndexed !== (geometry.index !== null)) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". All geometries must have compatible attributes; make sure index attribute exists among all geometries, or in none of them.");
+        return null;
+      }
+      for (const name in geometry.attributes) {
+        if (!attributesUsed.has(name)) {
+          console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + '. All geometries must have compatible attributes; make sure "' + name + '" attribute exists among all geometries, or in none of them.');
+          return null;
+        }
+        if (attributes[name] === void 0) attributes[name] = [];
+        attributes[name].push(geometry.attributes[name]);
+        attributesCount++;
+      }
+      if (attributesCount !== attributesUsed.size) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". Make sure all geometries have the same number of attributes.");
+        return null;
+      }
+      if (morphTargetsRelative !== geometry.morphTargetsRelative) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". .morphTargetsRelative must be consistent throughout all geometries.");
+        return null;
+      }
+      for (const name in geometry.morphAttributes) {
+        if (!morphAttributesUsed.has(name)) {
+          console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ".  .morphAttributes must be consistent throughout all geometries.");
+          return null;
+        }
+        if (geometry.morphAttributes[name].length !== geometries[0].morphAttributes[name].length) {
+          console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + '. All geometries must have the same number of morph targets for the "' + name + '" morph attribute.');
+          return null;
+        }
+        if (morphAttributes[name] === void 0) morphAttributes[name] = [];
+        morphAttributes[name].push(geometry.morphAttributes[name]);
+        morphAttributesCount++;
+      }
+      if (morphAttributesCount !== morphAttributesUsed.size) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". Make sure all geometries have the same number of morph attributes.");
+        return null;
+      }
+      if (useGroups) {
+        let count;
+        if (isIndexed) {
+          count = geometry.index.count;
+        } else if (geometry.attributes.position !== void 0) {
+          count = geometry.attributes.position.count;
+        } else {
+          console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". The geometry must have either an index or a position attribute");
+          return null;
+        }
+        mergedGeometry.addGroup(offset, count, i);
+        offset += count;
+      }
+    }
+    if (isIndexed) {
+      let indexOffset = 0;
+      const mergedIndex = [];
+      for (let i = 0; i < geometries.length; ++i) {
+        const index = geometries[i].index;
+        for (let j = 0; j < index.count; ++j) {
+          mergedIndex.push(index.getX(j) + indexOffset);
+        }
+        indexOffset += geometries[i].attributes.position.count;
+      }
+      mergedGeometry.setIndex(mergedIndex);
+    }
+    for (const name in attributes) {
+      const mergedAttribute = mergeAttributes(attributes[name]);
+      if (!mergedAttribute) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed while trying to merge the " + name + " attribute.");
+        return null;
+      }
+      mergedGeometry.setAttribute(name, mergedAttribute);
+    }
+    for (const name in morphAttributes) {
+      const numMorphTargets = morphAttributes[name][0].length;
+      if (numMorphTargets === 0) continue;
+      mergedGeometry.morphAttributes = mergedGeometry.morphAttributes || {};
+      mergedGeometry.morphAttributes[name] = [];
+      for (let i = 0; i < numMorphTargets; ++i) {
+        const morphAttributesToMerge = [];
+        for (let j = 0; j < morphAttributes[name].length; ++j) {
+          morphAttributesToMerge.push(morphAttributes[name][j][i]);
+        }
+        const mergedMorphAttribute = mergeAttributes(morphAttributesToMerge);
+        if (!mergedMorphAttribute) {
+          console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed while trying to merge the " + name + " morphAttribute.");
+          return null;
+        }
+        mergedGeometry.morphAttributes[name].push(mergedMorphAttribute);
+      }
+    }
+    return mergedGeometry;
+  }
+  function mergeAttributes(attributes) {
+    let TypedArray;
+    let itemSize;
+    let normalized;
+    let gpuType = -1;
+    let arrayLength = 0;
+    for (let i = 0; i < attributes.length; ++i) {
+      const attribute = attributes[i];
+      if (TypedArray === void 0) TypedArray = attribute.array.constructor;
+      if (TypedArray !== attribute.array.constructor) {
+        console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.array must be of consistent array types across matching attributes.");
+        return null;
+      }
+      if (itemSize === void 0) itemSize = attribute.itemSize;
+      if (itemSize !== attribute.itemSize) {
+        console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.itemSize must be consistent across matching attributes.");
+        return null;
+      }
+      if (normalized === void 0) normalized = attribute.normalized;
+      if (normalized !== attribute.normalized) {
+        console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.normalized must be consistent across matching attributes.");
+        return null;
+      }
+      if (gpuType === -1) gpuType = attribute.gpuType;
+      if (gpuType !== attribute.gpuType) {
+        console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.gpuType must be consistent across matching attributes.");
+        return null;
+      }
+      arrayLength += attribute.count * itemSize;
+    }
+    const array = new TypedArray(arrayLength);
+    const result = new BufferAttribute(array, itemSize, normalized);
+    let offset = 0;
+    for (let i = 0; i < attributes.length; ++i) {
+      const attribute = attributes[i];
+      if (attribute.isInterleavedBufferAttribute) {
+        const tupleOffset = offset / itemSize;
+        for (let j = 0, l = attribute.count; j < l; j++) {
+          for (let c = 0; c < itemSize; c++) {
+            const value = attribute.getComponent(j, c);
+            result.setComponent(j + tupleOffset, c, value);
+          }
+        }
+      } else {
+        array.set(attribute.array, offset);
+      }
+      offset += attribute.count * itemSize;
+    }
+    if (gpuType !== void 0) {
+      result.gpuType = gpuType;
+    }
+    return result;
+  }
+
   // demos/anheli-rethink/scene.js
   var canvas = document.getElementById("scene");
   var renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -32464,7 +32625,12 @@ void main() {
     seed = seed * 16807 % 2147483647;
     return seed / 2147483647;
   })(20261225);
-  var mat = (color, rough = 0.95) => new MeshStandardMaterial({ color, roughness: rough });
+  var _matCache2 = /* @__PURE__ */ new Map();
+  var mat = (color, rough = 0.95) => {
+    const key = color + "|" + rough;
+    if (!_matCache2.has(key)) _matCache2.set(key, new MeshStandardMaterial({ color, roughness: rough }));
+    return _matCache2.get(key);
+  };
   function canvasTexture(draw, w = 256, h = 256, rx = 1, ry = 1) {
     const c = document.createElement("canvas");
     c.width = w;
@@ -32736,7 +32902,7 @@ void main() {
     g.scale.setScalar(scale);
     g.rotation.y = rand() * 6.28;
     scene.add(g);
-    return g;
+    return mergeGroup(g);
   }
   var hero = person(9, -52, "#d96f4e", "#7a4a6b", 1, 0);
   hero.rotation.y = 2.6;
@@ -33168,6 +33334,38 @@ void main() {
   function tbox(w, h, d, color, x, y, z, parent = scene) {
     return mesh(new BoxGeometry(w, h, d), mat(color), x, y, z, parent);
   }
+  function mergeGroup(g) {
+    g.updateMatrixWorld(true);
+    const inv = new Matrix4().copy(g.matrixWorld).invert();
+    const byMat = /* @__PURE__ */ new Map(), removable = [];
+    g.traverse((child) => {
+      if (child === g || !child.isMesh || child.isInstancedMesh) return;
+      if (!child.geometry || !child.material || Array.isArray(child.material)) return;
+      if (child.material.transparent || child.material.emissiveIntensity > 0) return;
+      const local = new Matrix4().multiplyMatrices(inv, child.matrixWorld);
+      const geo = child.geometry.clone().applyMatrix4(local);
+      const key = child.material.uuid;
+      if (!byMat.has(key)) byMat.set(key, { material: child.material, geos: [] });
+      byMat.get(key).geos.push(geo);
+      removable.push(child);
+    });
+    for (const { material, geos } of byMat.values()) {
+      if (geos.length < 3) continue;
+      try {
+        const merged = mergeGeometries(geos, false);
+        if (!merged) continue;
+        const mesh2 = new Mesh(merged, material);
+        mesh2.receiveShadow = true;
+        g.add(mesh2);
+      } catch (e) {
+      }
+    }
+    for (const child of removable) {
+      const entry = byMat.get(child.material.uuid);
+      if (entry && entry.geos.length >= 3) child.parent && child.parent.remove(child);
+    }
+    return g;
+  }
   function templateHouse(x, z, ry, roofColor = "#5f8266", s = 1.35) {
     const g = new Group();
     g.position.set(x, heightAt(x, z), z);
@@ -33267,7 +33465,7 @@ void main() {
       tbox(0.3, 0.1, 0.3, "#a83f2a", px2, 3.14, 3.05, g);
       tbox(0.06, 0.42, 0.06, "#c94f3d", px2, 2.32, 3.05, g);
     }
-    return g;
+    return mergeGroup(g);
   }
   function templateStall(x, z, ry, canopyA, canopyB, s = 1.15) {
     const g = new Group();
@@ -33311,7 +33509,7 @@ void main() {
           g
         );
     }
-    return g;
+    return mergeGroup(g);
   }
   function templateTree(x, z, s = 1, blossom = false) {
     const g = new Group();
@@ -33362,7 +33560,7 @@ void main() {
       petal.rotation.x = -Math.PI / 2;
       petal.castShadow = false;
     }
-    return g;
+    return mergeGroup(g);
   }
   function templatePerson(x, z, coat, trim, ry = 0, style = 0, scale = 0.6) {
     const g = new Group();
@@ -33404,7 +33602,7 @@ void main() {
       mesh(new CylinderGeometry(0.52, 0.56, 0.05, 20), mat("#dcbc72"), 0, 2.52, 0, g);
       mesh(new ConeGeometry(0.3, 0.26, 18), mat("#cda856"), 0, 2.66, 0, g);
     }
-    return g;
+    return mergeGroup(g);
   }
   {
     const roofs = ["#5f8266", "#a86a4e", "#7a6a9a", "#5f8266", "#a86a4e", "#5f8266"];
@@ -33778,6 +33976,46 @@ void main() {
   }, 18e4);
   document.querySelectorAll("#actions button").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
   window.__trial = { act, state: () => G, player, quote: typeof quotePolygon === "function" ? quotePolygon : null };
+  for (const [sx, sz, text] of [[430, MARKET.z + 14, "\u7579\u753A \xB7 \u5F85\u5F00\u653E"], [-430, MARKET.z + 14, "\u9647\u5DDD \xB7 \u5F85\u5F00\u653E"], [0, MARKET.z - 120, "\u745E\u4E3D\u96C6\u5E02"]]) {
+    const post = mesh(new CylinderGeometry(0.18, 0.22, 4.6, 8), mat("#7a5636"), sx, heightAt(sx, sz) + 2.3, sz);
+    const board = tbox(5.6, 1.5, 0.22, "#8a6540", sx, heightAt(sx, sz) + 4.1, sz);
+    label(text, sx, heightAt(sx, sz) + 5.6, sz, 0.62);
+  }
+  {
+    scene.updateMatrixWorld(true);
+    const byMat = /* @__PURE__ */ new Map(), removable = [];
+    for (const child of [...scene.children]) {
+      if (!child.isMesh || child.isInstancedMesh || child.userData.keep) continue;
+      if (!child.geometry || !child.material || Array.isArray(child.material)) continue;
+      if (child.material.transparent) continue;
+      const geo = child.geometry.clone().applyMatrix4(child.matrixWorld);
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      const key = child.material.uuid;
+      if (!byMat.has(key)) byMat.set(key, { material: child.material, geos: [] });
+      byMat.get(key).geos.push(geo);
+      removable.push(child);
+    }
+    let mergedCount = 0;
+    for (const { material, geos } of byMat.values()) {
+      if (geos.length < 4) continue;
+      try {
+        const merged = mergeGeometries(geos, false);
+        if (!merged) continue;
+        const mesh2 = new Mesh(merged, material);
+        mesh2.castShadow = false;
+        mesh2.receiveShadow = true;
+        mesh2.userData.keep = true;
+        scene.add(mesh2);
+        mergedCount++;
+      } catch (e) {
+      }
+    }
+    if (mergedCount) for (const child of removable) {
+      const entry = byMat.get(child.material.uuid);
+      if (entry && entry.geos.length >= 4) scene.remove(child);
+    }
+    window.__mergedMaterials = mergedCount;
+  }
   var rig = { target: new Vector3(0, 1.6, -57), dist: 15, yaw: 0.55, pitch: 0.34, goalTarget: new Vector3(0, 1.6, -57), goalDist: 15, goalYaw: 0.55, goalPitch: 0.34 };
   var views = {
     market: { target: [0, 1.6, -57], dist: 15, yaw: 0.55, pitch: 0.34, label: "\u2460 \u96C6\u5E02\u8857\u53E3 \xB7 \u4EBA\u7AD9\u5728\u94FA\u9762\u95E8\u53E3" },
@@ -33880,8 +34118,15 @@ void main() {
   resize();
   var clock = new Clock();
   var cullTimer = 0;
+  var CHUNK = 128;
+  var lastChunkKey = "";
   function cullByDistance() {
     const far = rig.dist > 420;
+    const pcx = Math.floor(rig.target.x / CHUNK), pcz = Math.floor(rig.target.z / CHUNK);
+    const key = far ? "far" : pcx + "," + pcz;
+    if (key === lastChunkKey) return;
+    lastChunkKey = key;
+    const radius = rig.dist > 160 ? 2 : 1;
     for (const child of scene.children) {
       if (child.isLight || child.userData.keep) continue;
       if (child.geometry) {
@@ -33891,9 +34136,8 @@ void main() {
           continue;
         }
       }
-      const dx = child.position.x - rig.target.x, dz = child.position.z - rig.target.z;
-      const d2 = dx * dx + dz * dz;
-      child.visible = far || d2 < 200 * 200;
+      const cx = Math.floor(child.position.x / CHUNK), cz = Math.floor(child.position.z / CHUNK);
+      child.visible = far || Math.abs(cx - pcx) <= radius && Math.abs(cz - pcz) <= radius;
     }
   }
   function frame() {
