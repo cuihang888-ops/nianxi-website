@@ -69,10 +69,10 @@ export function packWorld(scene,actors){
     if(!mesh.isMesh||!m.isMeshStandardMaterial||m.transparent||m.vertexColors||m.side!==THREE.FrontSide||mesh.userData.keep)return;
     const form=shapeFor(mesh.geometry);
     if(!form)return;
-    const dynamic=!!actor;
+    const dynamic=!!actor&&!actor.fixed;
     if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
     for(let i=0;i<(mesh.isInstancedMesh?mesh.count:1);i++){
-      const matrix=(dynamic?mesh.matrix:mesh.matrixWorld).clone(),color=m.color.clone();
+      const matrix=(actor?mesh.matrix:mesh.matrixWorld).clone(),color=m.color.clone();
       if(mesh.isInstancedMesh){
         mesh.getMatrixAt(i,instance);matrix.multiply(instance);
         if(mesh.instanceColor){mesh.getColorAt(i,tint);color.multiply(tint);}
@@ -95,7 +95,8 @@ export function packWorld(scene,actors){
   scene.updateMatrixWorld(true);
   for(const root of [...scene.children]){
     if(!root.isGroup){add(root);continue;}
-    const actor=actors.has(root)?{root,parts:[],bounds:new THREE.Sphere()}:null;
+    const fixed=root.userData.placeable;
+    const actor=actors.has(root)||fixed?{root,fixed,parts:[],bounds:new THREE.Sphere()}:null;
     for(const mesh of [...root.children])add(mesh,actor);
     if(actor)moving.push(actor);
     if(!root.children.length)root.removeFromParent();
@@ -113,7 +114,10 @@ export function packWorld(scene,actors){
     const b=pixels<12&&part.coarse?part.coarse:part.fine;
     if(!b.mesh)mount(b);
     const i=b.mesh.count++;
-    if(transform)b.mesh.setMatrixAt(i,instance.multiplyMatrices(transform,part.matrix));
+    if(transform){
+      b.mesh.setMatrixAt(i,instance.multiplyMatrices(transform,part.matrix));
+      if(!b.dynamic)b.dirty=true;
+    }
     if(b.slots[i]!==part){
       if(!transform)b.mesh.setMatrixAt(i,part.matrix);
       b.mesh.setColorAt(i,part.color);b.slots[i]=part;b.dirty=true;
@@ -126,10 +130,10 @@ export function packWorld(scene,actors){
     sphere.copy(bounds);sphere.radius+=margin;
     return frustum.intersectsSphere(sphere);
   }
-  return function update(camera,height,fogFar){
+  return function update(camera,height,fogFar,placementChanged){
     camera.updateMatrixWorld();
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    const changed=!last.equals(vp)||height!==lastHeight;
+    const changed=placementChanged||!last.equals(vp)||height!==lastHeight;
     const px=height*camera.projectionMatrix.elements[5]/2;
     for(const b of batches.values())if(b.mesh&&(changed||b.dynamic))b.mesh.count=0;
     if(changed){
@@ -145,7 +149,8 @@ export function packWorld(scene,actors){
         }
       }
     }
-    for(const {root,parts,bounds} of moving){
+    for(const {root,parts,bounds,fixed} of moving){
+      if(!root.visible||(fixed&&!changed))continue;
       root.updateMatrix();
       sphere.copy(bounds).applyMatrix4(root.matrix);
       sphere.radius+=1.6;
@@ -155,7 +160,7 @@ export function packWorld(scene,actors){
       const factor=px*root.scale.x/Math.max(d,.1);
       for(const part of parts){
         const pixels=factor*part.bounds.radius;
-        if(pixels>=.5)put(part,pixels,root.matrix);
+        if(pixels>=(fixed?part.minPixels:.5))put(part,pixels,root.matrix);
       }
     }
     for(const b of batches.values()){

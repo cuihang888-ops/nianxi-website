@@ -13,8 +13,8 @@ const win = process.platform === 'win32';
 const temp = await realpath(win ? 'D:/CodexStorage/temp' : dir);
 if (win) for (const location of [output,temp]) assert.match(location, /^D:/i);
 const bundle = 'demos/anheli-rethink/play.html';
-const source = baseline ? path.join(output,'a965708.html') : await realpath(bundle);
-if (baseline) await writeFile(source,execFileSync('git',['show',`a96570882fa5522af625e55064c91dfe595a7040:${bundle}`],{maxBuffer:4000000}));
+const source = baseline ? path.join(output,'4c56b00.html') : await realpath(bundle);
+if (baseline) await writeFile(source,execFileSync('git',['show',`4c56b001175b2cf50145b95fe461ea7e210d9aa6:${bundle}`],{maxBuffer:4000000}));
 const url = pathToFileURL(source).href;
 const results = [];
 const failures=[];
@@ -140,18 +140,47 @@ for (const [width,height,deviceScaleFactor] of [[390,844,3],[1366,768,1]]) {
       await page.waitForFunction(p=>__trial.player.position.distanceToSquared({x:p[0],y:p[1],z:p[2]})>1,pos);
       const action=async name=>page.locator(`[data-act=${name}]`).tap();
       const state=()=>page.evaluate(()=>__trial.state());
-      await action('buy');await action('plant');
-      assert.equal((await state()).coins,1660);
+      await action('draw');await action('cancel');assert.equal((await state()).coins,10000);
+      await action('draw');
+      // Point the survey camera at the open eastern plain. All plot actions
+      // below, including walking into the polygon, are actual touch events.
+      await page.evaluate(()=>{
+        const {rig}=__rethink;rig.target.set(310,1,100);rig.goalTarget.copy(rig.target);
+        rig.dist=rig.goalDist=135;rig.pitch=rig.goalPitch=1.16;rig.yaw=rig.goalYaw=0;
+      });
+      const tap=(x,z)=>page.touchscreen.tap(width/2+x,height/2+z);
+      await tap(-138,-120);await tap(138,-120);await tap(138,120);await action('undo');
+      await tap(138,120);await tap(-138,120);
+      const price=await page.locator('#cost').textContent();
+      await page.locator('#fence').uncheck();assert.notEqual(await page.locator('#cost').textContent(),price);
+      await page.locator('#fence').check();
+      await page.screenshot({path:`${prefix}-quote.png`,scale:'css'});
+      await action('finish');
+      const {land,treasury}=await state();
+      assert.equal(land.pts.length,4);assert.equal(land.fenced,true);
+      assert.equal((await state()).coins,10000-treasury);
+      assert.equal(treasury,await page.evaluate(()=>__trial.quote(__trial.state().land.pts).total));
+      await tap(0,0);
+      await page.waitForFunction(()=>Math.hypot(__trial.player.position.x-310,__trial.player.position.z-100)<2);
+      await action('zone-plant');await action('zone-stock');await action('zone-house');
+      assert.equal((await state()).zones.length,2);assert.ok((await state()).house);
+      await action('plant');
+      const cash=+(10000-treasury-2600-land.mu*18).toFixed(2);
+      assert.equal((await state()).coins,cash);
+      await page.waitForTimeout(900);
+      await page.screenshot({path:`${prefix}-house.png`,scale:'css'});
       checkPeak(width,'presets+drag',await page.evaluate(()=>window.framePeak));
       await page.reload();await page.waitForFunction(()=>!!window.__trial);
       await page.evaluate(monitor);
-      assert.equal((await state()).crops,30);
+      assert.equal((await state()).crops,land.mu);assert.deepEqual((await state()).land,land);
+      assert.ok((await state()).house);assert.equal((await state()).zones.length,2);
+      await action('home');await page.waitForFunction(()=>Math.abs(__rethink.rig.dist-__rethink.rig.goalDist)<.1);
       await action('harvest');assert.equal((await state()).inventory,0);
       await page.clock.setFixedTime(new Date((await state()).readyAt+500));
-      await action('harvest');assert.equal((await state()).inventory,90);
+      await action('harvest');assert.equal((await state()).inventory,+(land.mu*3).toFixed(2));
       await action('sell');await action('study');await action('job');await action('rest');
-      assert.equal((await state()).coins,3506);assert.equal((await state()).energy,100);
-      assert.equal((await state()).treasury,7900);
+      assert.equal((await state()).coins,+(cash+land.mu*66-200+66).toFixed(2));assert.equal((await state()).energy,100);
+      assert.equal((await state()).treasury,treasury+100);
       checkPeak(width,'reload+economy',await page.evaluate(()=>window.framePeak));
       for(const [w,h] of width===390?[[390,844],[844,390],[430,932],[932,430]]:[[width,height]]){
         await page.setViewportSize({width:w,height:h});
@@ -172,8 +201,9 @@ for (const [width,height,deviceScaleFactor] of [[390,844,3],[1366,768,1]]) {
         });
         assert.equal(overlaps,false,`HUD overlapped at ${w}x${h}`);
       }
+      await action('sellhouse');assert.equal((await state()).house,null);
       assert.deepEqual(errors,[]);
-      console.log('PASS walk, buy, plant, reload, harvest, sell, study, work, rest');
+      console.log('PASS walk, draw, undo, fence, buy, zone, build, plant, reload, harvest, sell, study, work, rest, sellhouse');
     }
   } finally {await context.close();}
 }

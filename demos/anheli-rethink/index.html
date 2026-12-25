@@ -28,7 +28,13 @@
 <div id="game-hud">
   <div id="toast"></div>
   <div id="actions">
-    <button data-act="buy">圈地买地</button>
+    <button data-act="draw">自由圈地</button>
+    <div id="quote" hidden><div id="cost"></div><label><input type="checkbox" id="fence" checked>竹篱笆 · 3 安币/米</label></div>
+    <button data-act="undo">撤销上点</button><button data-act="cancel">取消</button>
+    <button data-act="finish">确认买地</button>
+    <button data-act="home">我的地</button>
+    <button data-act="zone-plant">划种植区</button><button data-act="zone-stock">划养殖区</button>
+    <button data-act="zone-house">建房</button><button data-act="sellhouse">卖房</button>
     <button data-act="plant">种地</button>
     <button data-act="harvest">收获</button>
     <button data-act="sell">去集市卖货</button>
@@ -39,7 +45,12 @@
 </div>
 <style>
   #game-hud{position:fixed;inset:0;pointer-events:none;font-family:inherit}
-  #stats{font-size:13px;line-height:1.5}
+  #stats{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+  .hud{max-width:calc(100vw - 202px)}
+  #quote{flex-basis:100%;background:#fffbefed;color:#334a40;border-radius:8px;text-align:center;font-size:13px;line-height:1.6;padding:5px 8px}
+  #quote label{cursor:pointer}#fence{vertical-align:middle;accent-color:#48785c}
+  #actions button[data-act=finish],#actions button[data-act=draw]{background:#406f54;color:white}
+  #actions button:disabled{opacity:.68;cursor:default}
   #toast{position:absolute;left:50%;transform:translateX(-50%);top:12px;background:rgba(52,74,60,.92);
     color:#fff6e3;padding:8px 12px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .3s;text-align:center;
     width:max-content;max-width:min(92vw,calc(100vw - 470px));box-sizing:border-box}
@@ -49,7 +60,7 @@
     color:#334a40;box-shadow:0 2px 8px rgba(52,74,60,.25);cursor:pointer}
   #actions button:active{background:#5e8f6e;color:#fff}
   @media(max-width:700px){#toast{top:154px;max-width:92vw}#actions{width:min(96vw,346px)}#actions button{padding:10px 12px}}
-  @media(max-width:360px){.hud{left:6px;padding:7px}#stats{font-size:12px}#minimap{right:6px;width:106px;height:auto}#scale-readout{top:102px;right:6px}}
+  @media(max-width:360px){.hud{left:6px;padding:7px;max-width:calc(100vw - 152px)}#stats{font-size:12px}#minimap{right:6px;width:106px;height:auto}#scale-readout{top:102px;right:6px}}
   @media(max-height:470px){.hud{padding:6px 9px;top:6px}#stats{font-size:12px}#actions button,.bar button{padding:8px 10px}#actions{bottom:52px}#toast{top:6px;max-width:calc(100vw - 398px)}}
 </style>
 <script type="module" src="./scene.js"></script>

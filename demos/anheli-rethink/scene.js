@@ -862,6 +862,15 @@ function toast(msg){
   clearTimeout(toast._t);toast._t=setTimeout(()=>el.style.opacity=0,3200);
 }
 function renderStats(){
+  const actions=drawing?['undo','cancel','finish']:['job','study','rest'];
+  if(!drawing){
+    if(G.land)actions.push('home',G.crops?'harvest':'plant');
+    else actions.push('draw');
+    if(G.land?.pts)actions.push('zone-plant','zone-stock',G.house?'sellhouse':'zone-house');
+    if(G.inventory)actions.push('sell');
+  }
+  for(const b of document.querySelectorAll('[data-act]'))b.hidden=!actions.includes(b.dataset.act);
+  document.getElementById('quote').hidden=!drawing;
   document.getElementById('stats').innerHTML=
     '安币 <b>'+G.coins+'</b> · 体力 '+G.energy+'/100<br>'+
     '学历 '+eduNames[G.education]+'（工钱×'+eduRate[G.education]+'）<br>'+
@@ -871,6 +880,18 @@ function renderStats(){
 const player=templatePerson(0,MARKET.z+3,'#d96f4e','#7a4a6b',.55,0,.62);
 player.position.y=footY(player.position.x,player.position.z);
 const playerLabel=label('安和里村民',0,3.4,MARKET.z+3,.5);
+const residence=templateHouse(0,0,0);
+residence.userData.placeable=true;
+let placementChanged=true;
+function placeHouse(){
+  residence.visible=!!G.house;
+  if(G.house){
+    const {x,z,ry=0}=G.house;
+    residence.position.set(x,heightAt(x,z),z);residence.rotation.y=ry;
+  }
+  placementChanged=true;
+}
+placeHouse();
 const updateWorld=packWorld(scene,new Set([player,hero,...streetLife.map(c=>c.g),...flock.map(s=>s.group)]));
 materials.clear();geometries.clear();
 // A single soft contact layer grounds the crowd without a shadow pass per part.
@@ -904,6 +925,13 @@ canvas.addEventListener('pointerup',e=>{
   const ndc=new THREE.Vector2((e.clientX/innerWidth)*2-1,-(e.clientY/innerHeight)*2+1);
   raycaster.setFromCamera(ndc,camera);
   const [hit]=raycaster.intersectObjects(walkSurfaces,false);
+  if(hit&&drawing){
+    const x=Math.round(hit.point.x),z=Math.round(hit.point.z);
+    if(drawPts.some(p=>p.x===x&&p.z===z))return;
+    drawPts.push({x,z});
+    redrawDraft();
+    return;
+  }
   if(hit){
     moveTarget=new THREE.Vector3(
       THREE.MathUtils.clamp(hit.point.x,-960,960),0,
@@ -933,7 +961,7 @@ function dashedRect(cx,cz,side,color='#fff2b8'){
   const line=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color}));
   scene.add(line);return line;
 }
-let landLine=G.land?dashedRect(G.land.x,G.land.z,G.land.side):null;
+if(G.land&&!G.land.pts)dashedRect(G.land.x,G.land.z,G.land.side);
 let cropMesh=null,mature=false;
 function drawCrops(){
   if(cropMesh){
@@ -943,7 +971,7 @@ function drawCrops(){
   if(!G.land||!G.crops)return;
   mature=Date.now()>=G.readyAt;
   cropMesh=new THREE.InstancedMesh(new THREE.ConeGeometry(2.6,mature?7:4.4,7),
-    new THREE.MeshStandardMaterial({color:mature?'#e3cf7a':'#7fb85a',roughness:.95}),Math.min(G.crops,60));
+    new THREE.MeshStandardMaterial({color:mature?'#e3cf7a':'#7fb85a',roughness:.95}),Math.min(Math.ceil(G.crops),60));
   const transform=new THREE.Matrix4();
   for(let i=0;i<cropMesh.count;i++){
     const x=G.land.x-G.land.side/2+14+(i%10)*(G.land.side-28)/9;
@@ -952,18 +980,57 @@ function drawCrops(){
   }
   cropMesh.receiveShadow=true;scene.add(cropMesh);
 }
-drawCrops();renderStats();
 function act(name){
   const now=Date.now();
-  if(name==='buy'){
-    if(G.land)return toast('已经有 '+G.land.mu+' 亩地了，先经营好它');
-    const mu=30,side=Math.round(Math.sqrt(mu*666.67)),price=mu*260;
-    if(G.coins<price)return toast('买 '+mu+' 亩需要 '+price+' 安币，先打工攒钱');
-    G.coins-=price;G.treasury+=price;
-    G.land={x:FARM.x,z:FARM.z,side,mu};
-    landLine=dashedRect(G.land.x,G.land.z,side);
-    toast('买下 '+mu+' 亩地（'+side+'×'+side+'米），钱进系统总账，去农庄种地吧');
-    goView('farm');
+  if(name==='home'&&G.land){
+    moveTarget=null;
+    rig.goalTarget.set(G.land.x,heightAt(G.land.x,G.land.z)+1,G.land.z);
+    rig.goalDist=Math.max(65,G.land.side*1.8/Math.min(1,camera.aspect));rig.goalPitch=1.15;
+    return;
+  }else if(name==='draw'){
+    if(G.land)return toast('已有土地');
+    moveTarget=null;drawing=true;drawPts=[];redrawDraft();
+    rig.goalDist=THREE.MathUtils.clamp(rig.goalDist,105,300);rig.goalPitch=1.15;
+    return;
+  }else if(name==='cancel'){
+    clearDraft();return;
+  }else if(name==='undo'){
+    drawPts.pop();redrawDraft();return;
+  }else if(name==='finish'){
+    if(!drawing||G.land)return;
+    if(drawPts.length<3)return toast('至少点3个点才能成一块地');
+    const q=quotePolygon(drawPts,fenceChoice.checked);
+    if(q.mu<0.5)return toast('这块地太小了（'+q.mu+'亩），圈大一点');
+    if(G.coins<q.total)return toast(q.mu+'亩需 '+q.total+' 安币（地价'+q.landCost+'+篱笆'+q.fenceCost+'），余额不够');
+    G.coins-=q.total;G.treasury+=q.total;
+    G.land={x:q.cx,z:q.cz,side:Math.round(Math.sqrt(q.area)),mu:q.mu,pts:drawPts,perimeter:q.perimeter,fenced:fenceChoice.checked};
+    drawLand();
+    clearDraft();
+    toast('买下 '+q.mu+'亩（'+q.area+'㎡，周长'+q.perimeter+'米）花 '+q.total+'，离集市'+q.distMarket+'米，地价'+q.pricePerMu+'/亩，维护'+q.upkeep+'/天');
+  }else if(name.startsWith('zone-')||name==='sellhouse'){
+    if(name==='sellhouse'){
+      if(!G.house)return toast('还没建房');
+      const v=houseValue();G.coins+=v;G.house=null;placeHouse();
+      toast('房子卖出 '+v+' 安币（造价'+HOUSE_BUILD_COST+'，位置决定售价）');
+    }else{
+      if(!G.land||!G.land.pts)return toast('先自由圈地买地');
+      const px=player.position.x,pz=player.position.z;
+      if(!pointInPolygon(px,pz,G.land.pts))return toast('走到你的地里面再划区域');
+      const kind=name==='zone-plant'?'种植区':name==='zone-stock'?'养殖区':'建房区';
+      if(name==='zone-house'){
+        if(G.house)return toast('已经有房了，先卖房');
+        if(G.coins<HOUSE_BUILD_COST)return toast('建房造价 '+HOUSE_BUILD_COST+' 安币（哪里都一样）');
+        G.coins-=HOUSE_BUILD_COST;G.house={x:Math.round(px),z:Math.round(pz),ry:player.rotation.y};
+        placeHouse();
+        rig.goalDist=Math.max(32,rig.goalDist);
+        moveTarget=new THREE.Vector3(px+Math.sin(player.rotation.y)*7,0,pz+Math.cos(player.rotation.y)*7);
+        toast('房子建好，造价'+HOUSE_BUILD_COST+'，当前位置估值 '+houseValue()+' 安币');
+      }else{
+        G.zones.push({kind,x:Math.round(px),z:Math.round(pz)});
+        drawZones();
+        toast(kind+'划好了（半径16米），可以种地/养殖了');
+      }
+    }
   }else if(name==='plant'){
     if(!G.land)return toast('先圈地买地');
     if(G.crops)return toast('地里已经种上了，等成熟收获');
@@ -975,11 +1042,11 @@ function act(name){
   }else if(name==='harvest'){
     if(!G.crops)return toast('地里没作物');
     if(now<G.readyAt)return toast('还没熟，再等 '+Math.ceil((G.readyAt-now)/1000)+' 秒');
-    G.inventory+=G.crops*3;G.crops=0;drawCrops();
+    G.inventory=+(G.inventory+G.crops*3).toFixed(2);G.crops=0;drawCrops();
     toast('收获完成，库存 '+G.inventory+' 份，去集市卖货');
   }else if(name==='sell'){
     if(!G.inventory)return toast('没库存，先种地收获');
-    const earn=G.inventory*22;G.coins+=earn;G.inventory=0;
+    const earn=+(G.inventory*22).toFixed(2);G.coins+=earn;G.inventory=0;
     toast('集市卖货实收 '+earn+' 安币');
     goView('market');
   }else if(name==='job'){
@@ -996,11 +1063,138 @@ function act(name){
   }else if(name==='rest'){
     G.energy=100;toast('回家休息，体力恢复');
   }
-  save();renderStats();
+  G.coins=+G.coins.toFixed(2);save();renderStats();
 }
+
+// ---- open-world economy: freeform land, location pricing, upkeep ----
+const MARKET_POS={x:0,z:MARKET.z};
+function distToMarket(x,z){return Math.hypot(x-MARKET_POS.x,z-MARKET_POS.z);}
+function landPricePerMu(d){ // market centre expensive, outward cheaper
+  return Math.round(120+880*Math.exp(-d/420));
+}
+function locationFactor(d){return 0.55+1.65*Math.exp(-d/420);} // house resale multiplier
+function upkeepPerDay(d,mu,hasHouse){
+  const base=mu*(0.35+2.4*Math.exp(-d/420));
+  return Math.round(base+(hasHouse?6+26*Math.exp(-d/420):0));
+}
+function polygonArea(pts){
+  let a=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];a+=p.x*q.z-q.x*p.z;}
+  return Math.abs(a/2);
+}
+function polygonPerimeter(pts){
+  let p=0;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];p+=Math.hypot(b.x-a.x,b.z-a.z);}
+  return p;
+}
+function pointInPolygon(x,z,pts){
+  let inside=false;
+  for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+    const a=pts[i],b=pts[j];
+    if(((a.z>z)!==(b.z>z))&&(x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x))inside=!inside;
+  }
+  return inside;
+}
+function quotePolygon(pts,withFence=true){
+  const area=polygonArea(pts),mu=area/666.67,per=polygonPerimeter(pts);
+  const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cz=pts.reduce((s,p)=>s+p.z,0)/pts.length;
+  const d=distToMarket(cx,cz),perMu=landPricePerMu(d);
+  const landCost=Math.round(mu*perMu),fenceCost=withFence?Math.round(per*3):0;
+  return {area:Math.round(area),mu:+mu.toFixed(2),perimeter:Math.round(per),cx:Math.round(cx),cz:Math.round(cz),
+    distMarket:Math.round(d),pricePerMu:perMu,landCost,fenceCost,total:landCost+fenceCost,
+    upkeep:upkeepPerDay(d,mu,false)};
+}
+let drawing=false,drawPts=[],drawLine=null,drawMarkers=null,zoneMesh=null;
+const fenceChoice=document.getElementById('fence');
+fenceChoice.addEventListener('change',showQuote);
+function showQuote(){
+  const q=drawPts.length>=3?quotePolygon(drawPts,fenceChoice.checked):null;
+  const finish=document.querySelector('[data-act=finish]');
+  finish.disabled=!q||q.mu<.5||q.total>G.coins;
+  document.querySelector('[data-act=undo]').disabled=!drawPts.length;
+  document.getElementById('cost').textContent=q?
+    `${q.mu}亩 · 地价 ${q.landCost} + 篱笆 ${q.fenceCost} = ${q.total} 安币`+
+      (q.mu<.5?' · 不足半亩':q.total>G.coins?' · 余额不足':` · 维护 ${q.upkeep}/天`):
+    `已选 ${drawPts.length} 点 · 至少 3 点，起购半亩`;
+}
+function disposeDrawing(m){
+  if(!m)return;
+  m.removeFromParent();m.dispose?.();m.geometry.dispose();m.material.dispose();
+}
+function redrawDraft(){
+  disposeDrawing(drawLine);disposeDrawing(drawMarkers);drawLine=drawMarkers=null;
+  renderStats();showQuote();
+  if(!drawPts.length)return;
+  drawMarkers=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.1,0),new THREE.MeshBasicMaterial({color:'#e86a4a'}),drawPts.length);
+  const matrix=new THREE.Matrix4();
+  drawPts.forEach(({x,z},i)=>drawMarkers.setMatrixAt(i,matrix.makeTranslation(x,heightAt(x,z)+1.6,z)));
+  scene.add(drawMarkers);
+  if(drawPts.length>1){
+    const pts=[...drawPts,drawPts[0]];
+    const geo=new THREE.BufferGeometry().setFromPoints(
+      pts.map(p=>new THREE.Vector3(p.x,heightAt(p.x,p.z)+1.6,p.z)));
+    drawLine=new THREE.Line(geo,new THREE.LineBasicMaterial({color:'#e86a4a'}));
+    scene.add(drawLine);
+  }
+}
+function clearDraft(){drawing=false;drawPts=[];redrawDraft();}
+function drawLand(){
+  if(!G.land?.pts)return;
+  const {pts,fenced=true}=G.land;
+  drawPolygonFill(pts,'#ffe9a8',.25);
+  const posts=[];
+  pts.forEach((a,i)=>{
+    const b=pts[(i+1)%pts.length],n=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/3);
+    for(let j=0;j<n;j++){
+      const x=a.x+(b.x-a.x)*j/n,z=a.z+(b.z-a.z)*j/n;
+      posts.push(new THREE.Vector3(x,heightAt(x,z)+1.3,z));
+    }
+  });
+  scene.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(posts),new THREE.LineBasicMaterial({color:'#fff2b8'})));
+  if(!fenced)return;
+  const bamboo=new THREE.InstancedMesh(new THREE.CylinderGeometry(.11,.14,1.55,6),mat('#ba9851'),posts.length);
+  const matrix=new THREE.Matrix4();
+  posts.forEach(({x,y,z},i)=>bamboo.setMatrixAt(i,matrix.makeTranslation(x,y-.52,z)));
+  scene.add(bamboo);
+}
+function drawZones(){
+  if(!G.zones.length)return;
+  disposeDrawing(zoneMesh);
+  zoneMesh=new THREE.InstancedMesh(new THREE.CircleGeometry(16,24).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({transparent:true,opacity:.45,depthWrite:false}),G.zones.length);
+  const matrix=new THREE.Matrix4(),color=new THREE.Color();
+  G.zones.forEach(({kind,x,z},i)=>{
+    zoneMesh.setMatrixAt(i,matrix.makeTranslation(x,heightAt(x,z)+1.15,z));
+    zoneMesh.setColorAt(i,color.set(kind==='种植区'?'#7fb85a':'#e3b84a'));
+  });
+  scene.add(zoneMesh);
+}
+function drawPolygonFill(pts,color,opacity=.22){
+  const shape=new THREE.Shape(pts.map(p=>new THREE.Vector2(p.x,-p.z)));
+  const geo=new THREE.ShapeGeometry(shape);geo.rotateX(-Math.PI/2);
+  const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false}));
+  const positions=geo.attributes.position;
+  for(let i=0;i<positions.count;i++)positions.setY(i,heightAt(positions.getX(i),positions.getZ(i))+1.1);
+  scene.add(m);return m;
+}
+G.zones=G.zones||[];G.house=G.house||null;G.lastUpkeep=G.lastUpkeep||Date.now();
+drawLand();drawZones();drawCrops();renderStats();
+const HOUSE_BUILD_COST=2600; // same house, same build cost everywhere
+function houseValue(){
+  if(!G.house)return 0;
+  return Math.round(HOUSE_BUILD_COST*locationFactor(distToMarket(G.house.x,G.house.z)));
+}
+// upkeep tick: 1 game day = 3 real minutes in trial
+setInterval(()=>{
+  if(!G.land)return;
+  const d=distToMarket(G.land.x,G.land.z);
+  const cost=upkeepPerDay(d,G.land.mu,!!G.house);
+  if(G.coins>=cost){G.coins-=cost;G.treasury+=cost;toast('维护费 -'+cost+' 安币（离集市'+Math.round(d)+'米，越近越贵）');}
+  else toast('维护费 '+cost+' 安币余额不足，先打工/卖货');
+  save();renderStats();
+},180000);
+
 document.querySelectorAll('#actions button').forEach(b=>
   b.addEventListener('click',()=>act(b.dataset.act)));
-window.__trial={act,state:()=>G,player};
+window.__trial={act,state:()=>G,player,quote:typeof quotePolygon==='function'?quotePolygon:null};
 
 // ---- camera rig: continuous zoom street -> overview ----
 const rig={target:new THREE.Vector3(0,1.6,-57),dist:15,yaw:.55,pitch:.34,goalTarget:new THREE.Vector3(0,1.6,-57),goalDist:15,goalYaw:.55,goalPitch:.34};
@@ -1172,7 +1366,8 @@ function frame(){
   }
   scene.fog.near=Math.max(90,rig.dist*1.15);scene.fog.far=Math.max(520,rig.dist*3.4);
   updateContacts();
-  renderer.shadowMap.needsUpdate=updateWorld(camera,canvas.height,scene.fog.far);
+  renderer.shadowMap.needsUpdate=updateWorld(camera,canvas.height,scene.fog.far,placementChanged);
+  placementChanged=false;
   renderer.render(scene,camera);
 }
 frame();
