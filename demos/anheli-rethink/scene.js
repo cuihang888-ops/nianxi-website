@@ -868,7 +868,7 @@ function renderStats(){
 }
 const player=templatePerson(4,MARKET.z+6,'#d96f4e','#7a4a6b',0,0,.62);
 label('安和里村民',4,3.4,MARKET.z+6,.5);
-let moveTarget=null;
+let moveTarget=null,playerVel=0;
 const raycaster=new THREE.Raycaster();
 let downAt=0,downX=0,downY=0;
 canvas.addEventListener('pointerdown',e=>{downAt=performance.now();downX=e.clientX;downY=e.clientY;});
@@ -893,7 +893,7 @@ canvas.addEventListener('pointerup',e=>{
   }
 });
 addEventListener('keydown',e=>{
-  const step=26,cur=moveTarget?moveTarget.clone():player.position.clone();
+  const step=3,cur=moveTarget?moveTarget.clone():player.position.clone();
   if(e.key==='w'||e.key==='ArrowUp')cur.z-=step;
   else if(e.key==='s'||e.key==='ArrowDown')cur.z+=step;
   else if(e.key==='a'||e.key==='ArrowLeft')cur.x-=step;
@@ -932,7 +932,8 @@ function drawCrops(){
 drawCrops();renderStats();
 function act(name){
   const now=Date.now();
-  if(name==='draw'){
+  if(name==='cancel-draw'){drawing=false;drawPts=[];clearDraft();toast('圈地取消');}
+  else if(name==='draw'){
     drawing=true;drawPts=[];redrawDraft();
     toast('自由圈地：依次点地面落点，任意形状，点完成测算');
   }else if(name==='finish'){
@@ -1237,6 +1238,51 @@ function cullByDistance(){
     child.visible=far||(Math.abs(cx-pcx)<=radius&&Math.abs(cz-pcz)<=radius);
   }
 }
+
+// ---- gameplay logic v2: joystick + one context action ----
+const joyVec={x:0,y:0};
+{
+  const joy=document.getElementById('joy'),knob=document.getElementById('joy-knob');
+  let joyId=null;
+  const setKnob=(dx,dy)=>{knob.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;};
+  joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(joyId);moveTarget=null;});
+  joy.addEventListener('pointermove',e=>{
+    if(e.pointerId!==joyId)return;
+    const r=joy.getBoundingClientRect();
+    let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+    const len=Math.hypot(dx,dy),max=38;
+    if(len>max){dx*=max/len;dy*=max/len;}
+    joyVec.x=dx/max;joyVec.y=dy/max;setKnob(dx,dy);
+  });
+  const end=e=>{if(e.pointerId===joyId){joyId=null;joyVec.x=joyVec.y=0;setKnob(0,0);}};
+  joy.addEventListener('pointerup',end);joy.addEventListener('pointercancel',end);
+  document.getElementById('more-btn').addEventListener('click',()=>{
+    const a=document.getElementById('actions');a.hidden=!a.hidden;});
+}
+let contextAct=null;
+function updateContext(){
+  const btn=document.getElementById('context-btn');
+  const px=player.position.x,pz=player.position.z;
+  const inMarket=Math.hypot(px-MARKET.x,pz-MARKET.z)<90;
+  const onLand=G.land&&G.land.pts&&pointInPolygon(px,pz,G.land.pts);
+  let label,actName;
+  if(drawing){label=drawPts.length>=3?'完成测算':'点地面落点';actName='finish';}
+  else if(inMarket&&G.inventory>0){label='卖货';actName='sell';}
+  else if(onLand&&G.crops>0){label=Date.now()>=G.readyAt?'收获':'等成熟';actName='harvest';}
+  else if(onLand){label='种地';actName='plant';}
+  else if(inMarket){label='打工';actName='job';}
+  else if(!G.land){label='圈这块地';actName='draw';}
+  else{label='回集市';actName='goto-market';}
+  contextAct=actName;
+  if(btn.textContent!==label)btn.textContent=label;
+}
+document.getElementById('context-btn').addEventListener('click',()=>{
+  if(contextAct==='goto-market'){moveTarget=new THREE.Vector3(MARKET.x,0,MARKET.z+16);toast('走回集市');}
+  else if(contextAct)act(contextAct);
+  updateContext();
+});
+setInterval(updateContext,300);updateContext();
+
 let heroT=0;
 function frame(){
   requestAnimationFrame(frame);
@@ -1274,16 +1320,35 @@ function frame(){
       c.g.position.y=Math.abs(Math.sin(t*2.2+c.phase))*.02;
     }
   }
+  if(joyVec.x||joyVec.y){
+    const yaw=rig.yaw;
+    const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
+    const mx=rx*joyVec.x-fx*joyVec.y,mz=rz*joyVec.x-fz*joyVec.y;
+    const mag=Math.min(1,Math.hypot(joyVec.x,joyVec.y));
+    const spd=(mag>.92?6.5:4.2)*mag;
+    player.position.x+=mx*spd*dt;player.position.z+=mz*spd*dt;
+    player.rotation.y=Math.atan2(mx,mz);
+    player.position.y=heightAt(player.position.x,player.position.z)+Math.abs(Math.sin(t*5.4))*.045;
+    rig.goalTarget.set(player.position.x,2,player.position.z);
+    if(rig.goalDist>90)rig.goalDist=42;
+  }
   if(moveTarget){
     const dx=moveTarget.x-player.position.x,dz=moveTarget.z-player.position.z;
     const dist=Math.hypot(dx,dz);
-    if(dist<1.2)moveTarget=null;
+    if(dist<.6){moveTarget=null;playerVel=0;
+      player.position.y=heightAt(player.position.x,player.position.z);}
     else{
-      const speed=34*dt;
-      player.position.x+=dx/dist*Math.min(speed,dist);
-      player.position.z+=dz/dist*Math.min(speed,dist);
-      player.rotation.y=Math.atan2(dx,dz);
-      player.position.y=heightAt(player.position.x,player.position.z)+Math.abs(Math.sin(t*7))*.09;
+      // grounded walk: ~4.2 m/s stroll, up to 7 m/s only on long trips, eased in/out
+      const targetSpeed=dist>60?7:4.2;
+      playerVel=Math.min(targetSpeed,playerVel+9*dt);
+      const step=Math.min(playerVel*dt,dist);
+      player.position.x+=dx/dist*step;
+      player.position.z+=dz/dist*step;
+      const wantRot=Math.atan2(dx,dz);
+      let dr=wantRot-player.rotation.y;
+      while(dr>Math.PI)dr-=Math.PI*2;while(dr<-Math.PI)dr+=Math.PI*2;
+      player.rotation.y+=dr*Math.min(1,dt*7);
+      player.position.y=heightAt(player.position.x,player.position.z)+Math.abs(Math.sin(t*5.4))*.045;
       rig.goalTarget.set(player.position.x,2,player.position.z);
       if(rig.goalDist>90)rig.goalDist=42;
     }

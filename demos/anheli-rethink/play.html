@@ -33,16 +33,16 @@
 <div id="game-hud">
   <div id="stats"></div>
   <div id="toast"></div>
-  <div id="actions">
-    <button data-act="draw">自由圈地</button><button data-act="finish">完成测算</button><button data-act="zone-plant">划种植区</button><button data-act="zone-stock">划养殖区</button><button data-act="zone-house">建房</button><button data-act="sellhouse">卖房</button>
-    <button data-act="plant">种地</button>
-    <button data-act="harvest">收获</button>
-    <button data-act="sell">去集市卖货</button>
-    <button data-act="job">打工</button>
-    <button data-act="study">读书</button>
-    <button data-act="rest">回家休息</button>
+  <div id="joy"><div id="joy-knob"></div></div>
+  <button id="context-btn">…</button>
+  <button id="more-btn">更多</button>
+  <div id="actions" hidden>
+    <button data-act="zone-plant">划种植区</button><button data-act="zone-stock">划养殖区</button>
+    <button data-act="zone-house">建房</button><button data-act="sellhouse">卖房</button>
+    <button data-act="job">打工</button><button data-act="study">读书</button>
+    <button data-act="rest">回家休息</button><button data-act="cancel-draw">取消圈地</button>
   </div>
-  <div id="hint">点地面走路 · 拖动转视角 · 双指/滚轮缩放</div>
+  <div id="hint">左摇杆走路 · 拖屏幕转视角 · 右下按钮做当前的事</div>
 </div>
 <style>
   #game-hud{position:fixed;inset:0;pointer-events:none;font-family:inherit}
@@ -50,12 +50,20 @@
     padding:8px 12px;border-radius:12px;font-size:13.5px;line-height:1.55;box-shadow:0 2px 10px rgba(52,74,60,.2)}
   #toast{position:absolute;left:50%;transform:translateX(-50%);top:64px;background:rgba(52,74,60,.92);
     color:#fff6e3;padding:8px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s;white-space:nowrap}
-  #actions{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;display:flex;gap:6px;
-    flex-wrap:wrap;justify-content:center;pointer-events:auto;max-width:96vw}
+  #joy{position:absolute;left:22px;bottom:86px;width:112px;height:112px;border-radius:50%;
+    background:rgba(255,251,239,.35);border:2px solid rgba(255,251,239,.8);pointer-events:auto;touch-action:none}
+  #joy-knob{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;
+    background:rgba(94,143,110,.9);transform:translate(-50%,-50%)}
+  #context-btn{position:absolute;right:22px;bottom:96px;width:92px;height:92px;border-radius:50%;border:0;
+    background:#5e8f6e;color:#fff;font-size:17px;box-shadow:0 4px 16px rgba(52,74,60,.4);pointer-events:auto;cursor:pointer}
+  #more-btn{position:absolute;right:34px;bottom:200px;border:0;border-radius:999px;padding:8px 14px;
+    background:#fffbef;color:#334a40;pointer-events:auto;cursor:pointer}
+  #actions{position:absolute;right:16px;bottom:244px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+  #actions[hidden]{display:none}
   #actions button{border:0;border-radius:999px;padding:9px 14px;font-size:13.5px;background:#fffbef;
     color:#334a40;box-shadow:0 2px 8px rgba(52,74,60,.25);cursor:pointer}
   #actions button:active{background:#5e8f6e;color:#fff}
-  #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:116px;font-size:12px;color:#334a40;
+  #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;font-size:12px;color:#334a40;
     background:rgba(255,251,239,.8);padding:4px 10px;border-radius:8px;white-space:nowrap}
 </style>
 <script>(() => {
@@ -33682,6 +33690,7 @@ void main() {
   var player = templatePerson(4, MARKET.z + 6, "#d96f4e", "#7a4a6b", 0, 0, 0.62);
   label("\u5B89\u548C\u91CC\u6751\u6C11", 4, 3.4, MARKET.z + 6, 0.5);
   var moveTarget = null;
+  var playerVel = 0;
   var raycaster = new Raycaster();
   var downAt = 0;
   var downX = 0;
@@ -33715,7 +33724,7 @@ void main() {
     }
   });
   addEventListener("keydown", (e) => {
-    const step = 26, cur = moveTarget ? moveTarget.clone() : player.position.clone();
+    const step = 3, cur = moveTarget ? moveTarget.clone() : player.position.clone();
     if (e.key === "w" || e.key === "ArrowUp") cur.z -= step;
     else if (e.key === "s" || e.key === "ArrowDown") cur.z += step;
     else if (e.key === "a" || e.key === "ArrowLeft") cur.x -= step;
@@ -33762,7 +33771,12 @@ void main() {
   renderStats();
   function act(name) {
     const now = Date.now();
-    if (name === "draw") {
+    if (name === "cancel-draw") {
+      drawing = false;
+      drawPts = [];
+      clearDraft();
+      toast("\u5708\u5730\u53D6\u6D88");
+    } else if (name === "draw") {
       drawing = true;
       drawPts = [];
       redrawDraft();
@@ -34153,6 +34167,86 @@ void main() {
       child.visible = far || Math.abs(cx - pcx) <= radius && Math.abs(cz - pcz) <= radius;
     }
   }
+  var joyVec = { x: 0, y: 0 };
+  {
+    const joy = document.getElementById("joy"), knob = document.getElementById("joy-knob");
+    let joyId = null;
+    const setKnob = (dx, dy) => {
+      knob.style.transform = `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;
+    };
+    joy.addEventListener("pointerdown", (e) => {
+      joyId = e.pointerId;
+      joy.setPointerCapture(joyId);
+      moveTarget = null;
+    });
+    joy.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== joyId) return;
+      const r = joy.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const len = Math.hypot(dx, dy), max = 38;
+      if (len > max) {
+        dx *= max / len;
+        dy *= max / len;
+      }
+      joyVec.x = dx / max;
+      joyVec.y = dy / max;
+      setKnob(dx, dy);
+    });
+    const end = (e) => {
+      if (e.pointerId === joyId) {
+        joyId = null;
+        joyVec.x = joyVec.y = 0;
+        setKnob(0, 0);
+      }
+    };
+    joy.addEventListener("pointerup", end);
+    joy.addEventListener("pointercancel", end);
+    document.getElementById("more-btn").addEventListener("click", () => {
+      const a = document.getElementById("actions");
+      a.hidden = !a.hidden;
+    });
+  }
+  var contextAct = null;
+  function updateContext() {
+    const btn = document.getElementById("context-btn");
+    const px2 = player.position.x, pz2 = player.position.z;
+    const inMarket = Math.hypot(px2 - MARKET.x, pz2 - MARKET.z) < 90;
+    const onLand = G.land && G.land.pts && pointInPolygon(px2, pz2, G.land.pts);
+    let label2, actName;
+    if (drawing) {
+      label2 = drawPts.length >= 3 ? "\u5B8C\u6210\u6D4B\u7B97" : "\u70B9\u5730\u9762\u843D\u70B9";
+      actName = "finish";
+    } else if (inMarket && G.inventory > 0) {
+      label2 = "\u5356\u8D27";
+      actName = "sell";
+    } else if (onLand && G.crops > 0) {
+      label2 = Date.now() >= G.readyAt ? "\u6536\u83B7" : "\u7B49\u6210\u719F";
+      actName = "harvest";
+    } else if (onLand) {
+      label2 = "\u79CD\u5730";
+      actName = "plant";
+    } else if (inMarket) {
+      label2 = "\u6253\u5DE5";
+      actName = "job";
+    } else if (!G.land) {
+      label2 = "\u5708\u8FD9\u5757\u5730";
+      actName = "draw";
+    } else {
+      label2 = "\u56DE\u96C6\u5E02";
+      actName = "goto-market";
+    }
+    contextAct = actName;
+    if (btn.textContent !== label2) btn.textContent = label2;
+  }
+  document.getElementById("context-btn").addEventListener("click", () => {
+    if (contextAct === "goto-market") {
+      moveTarget = new Vector3(MARKET.x, 0, MARKET.z + 16);
+      toast("\u8D70\u56DE\u96C6\u5E02");
+    } else if (contextAct) act(contextAct);
+    updateContext();
+  });
+  setInterval(updateContext, 300);
+  updateContext();
   function frame() {
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.12), t = clock.elapsedTime;
@@ -34189,16 +34283,38 @@ void main() {
         c.g.position.y = Math.abs(Math.sin(t * 2.2 + c.phase)) * 0.02;
       }
     }
+    if (joyVec.x || joyVec.y) {
+      const yaw = rig.yaw;
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const mx = rx * joyVec.x - fx * joyVec.y, mz = rz * joyVec.x - fz * joyVec.y;
+      const mag = Math.min(1, Math.hypot(joyVec.x, joyVec.y));
+      const spd = (mag > 0.92 ? 6.5 : 4.2) * mag;
+      player.position.x += mx * spd * dt;
+      player.position.z += mz * spd * dt;
+      player.rotation.y = Math.atan2(mx, mz);
+      player.position.y = heightAt(player.position.x, player.position.z) + Math.abs(Math.sin(t * 5.4)) * 0.045;
+      rig.goalTarget.set(player.position.x, 2, player.position.z);
+      if (rig.goalDist > 90) rig.goalDist = 42;
+    }
     if (moveTarget) {
       const dx = moveTarget.x - player.position.x, dz = moveTarget.z - player.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 1.2) moveTarget = null;
-      else {
-        const speed = 34 * dt;
-        player.position.x += dx / dist * Math.min(speed, dist);
-        player.position.z += dz / dist * Math.min(speed, dist);
-        player.rotation.y = Math.atan2(dx, dz);
-        player.position.y = heightAt(player.position.x, player.position.z) + Math.abs(Math.sin(t * 7)) * 0.09;
+      if (dist < 0.6) {
+        moveTarget = null;
+        playerVel = 0;
+        player.position.y = heightAt(player.position.x, player.position.z);
+      } else {
+        const targetSpeed = dist > 60 ? 7 : 4.2;
+        playerVel = Math.min(targetSpeed, playerVel + 9 * dt);
+        const step = Math.min(playerVel * dt, dist);
+        player.position.x += dx / dist * step;
+        player.position.z += dz / dist * step;
+        const wantRot = Math.atan2(dx, dz);
+        let dr = wantRot - player.rotation.y;
+        while (dr > Math.PI) dr -= Math.PI * 2;
+        while (dr < -Math.PI) dr += Math.PI * 2;
+        player.rotation.y += dr * Math.min(1, dt * 7);
+        player.position.y = heightAt(player.position.x, player.position.z) + Math.abs(Math.sin(t * 5.4)) * 0.045;
         rig.goalTarget.set(player.position.x, 2, player.position.z);
         if (rig.goalDist > 90) rig.goalDist = 42;
       }
