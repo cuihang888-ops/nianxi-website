@@ -464,7 +464,7 @@ const CAND={x:500,z:-80,side:577};
     n++;
   }
   trunks.count=crowns.count=n;
-  crowns.castShadow=true;
+  crowns.castShadow=true;crowns.userData.canopy=true;
   scene.add(trunks,crowns);
 }
 
@@ -537,7 +537,7 @@ function signBoard(g,text,index,x,y,z,ry){
       for(let b=0;b<3;b++){
         const blob=new THREE.Mesh(new THREE.IcosahedronGeometry(2.3-b*.45,1),
           new THREE.MeshStandardMaterial({color:['#5e9455','#6fa85e','#87b96a'][b],roughness:.95,flatShading:true}));
-        blob.position.set(x+(b-1)*1.3,5.6+b*.9,z+(b%2)*.8);blob.castShadow=true;scene.add(blob);
+        blob.position.set(x+(b-1)*1.3,5.6+b*.9,z+(b%2)*.8);blob.castShadow=true;blob.userData.canopy=true;scene.add(blob);
       }
     }
   }
@@ -748,7 +748,7 @@ function templateTree(x,z,s=1,blossom=false){
     const blob=mesh(geometry(THREE.IcosahedronGeometry,br,1),
       new THREE.MeshStandardMaterial({color:greens[Math.floor(rand()*greens.length)],
         flatShading:true,roughness:.95}),bx,by,bz,g);
-    blob.scale.y=.82;blob.castShadow=true;
+    blob.scale.y=.82;blob.castShadow=true;blob.userData.canopy=true;
   }
   // fallen petals / shade ring
   for(let i=0;i<14;i++){
@@ -1028,7 +1028,8 @@ function act(name){
         if(G.coins<HOUSE_BUILD_COST)return toast('建房造价 '+HOUSE_BUILD_COST+' 安币（哪里都一样）');
         G.coins-=HOUSE_BUILD_COST;G.house={x:Math.round(px),z:Math.round(pz),ry:player.rotation.y};
         placeHouse();
-        rig.goalDist=Math.max(32,rig.goalDist);
+        rig.goalYaw=player.rotation.y+.28;rig.goalPitch=.46;
+        rig.goalDist=Math.max(25,19/camera.aspect);
         moveTarget=new THREE.Vector3(px+Math.sin(player.rotation.y)*7,0,pz+Math.cos(player.rotation.y)*7);
         toast('房子建好，造价'+HOUSE_BUILD_COST+'，当前位置估值 '+houseValue()+' 安币');
       }else{
@@ -1142,6 +1143,10 @@ function redrawDraft(){
   }
 }
 function clearDraft(){drawing=false;drawPts=[];redrawDraft();}
+function plotSurface(x,z){
+  const inFields=Math.abs(x-FARM.x)<FARM.side/2&&Math.abs(z-FARM.z)<FARM.side/2;
+  return inFields?.7:footY(x,z);
+}
 function drawLand(){
   if(!G.land?.pts)return;
   const {pts,fenced=true}=G.land;
@@ -1168,7 +1173,7 @@ function drawZones(){
     new THREE.MeshBasicMaterial({transparent:true,opacity:.45,depthWrite:false}),G.zones.length);
   const matrix=new THREE.Matrix4(),color=new THREE.Color();
   G.zones.forEach(({kind,x,z},i)=>{
-    zoneMesh.setMatrixAt(i,matrix.makeTranslation(x,heightAt(x,z)+1.15,z));
+    zoneMesh.setMatrixAt(i,matrix.makeTranslation(x,plotSurface(x,z)+.04,z));
     zoneMesh.setColorAt(i,color.set(kind==='种植区'?'#7fb85a':'#e3b84a'));
   });
   scene.add(zoneMesh);
@@ -1178,7 +1183,7 @@ function drawPolygonFill(pts,color,opacity=.22){
   const geo=new THREE.ShapeGeometry(shape);geo.rotateX(-Math.PI/2);
   const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false}));
   const positions=geo.attributes.position;
-  for(let i=0;i<positions.count;i++)positions.setY(i,heightAt(positions.getX(i),positions.getZ(i))+1.1);
+  for(let i=0;i<positions.count;i++)positions.setY(i,plotSurface(positions.getX(i),positions.getZ(i))+.02);
   scene.add(m);return m;
 }
 G.zones=G.zones||[];G.house=G.house||null;G.lastUpkeep=G.lastUpkeep||Date.now();

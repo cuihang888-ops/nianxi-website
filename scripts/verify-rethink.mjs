@@ -13,8 +13,8 @@ const win = process.platform === 'win32';
 const temp = await realpath(win ? 'D:/CodexStorage/temp' : dir);
 if (win) for (const location of [output,temp]) assert.match(location, /^D:/i);
 const bundle = 'demos/anheli-rethink/play.html';
-const source = baseline ? path.join(output,'4c56b00.html') : await realpath(bundle);
-if (baseline) await writeFile(source,execFileSync('git',['show',`4c56b001175b2cf50145b95fe461ea7e210d9aa6:${bundle}`],{maxBuffer:4000000}));
+const source = baseline ? path.join(output,'4675344.html') : await realpath(bundle);
+if (baseline) await writeFile(source,execFileSync('git',['show',`4675344ddbf8ceed71f4d72e47063adb53353411:${bundle}`],{maxBuffer:4000000}));
 const url = pathToFileURL(source).href;
 const results = [];
 const failures=[];
@@ -49,9 +49,10 @@ async function sweep(){
     for(const y of [0,.55,1.57,3.14,4.71])for(const p of [.34,1.05])await test(d,y,p,0,-57);
   }
   for(let i=0;i<25;i++)await test(15+625*i/24,.55,.34+.58*i/24,-300*i/24,-57+357*i/24);
-  for(const [x,z] of [[-118,128],[-620,-430],[640,-520],[-90,-60],[90,-60]]){
+  for(const [x,z] of [[-118,128],[-620,-430],[640,-520],[-90,-60],[90,-60],[310,100]]){
     for(const d of [15,60,150,300,600])for(const y of [0,1.57,4.71])await test(d,y,.33,x,z);
   }
+  for(const d of [159,161,419,421,159])for(const x of [-129,-127,0,127,129])await test(d,1.57,.46,x,-57);
   return window.framePeak;
 }
 for (const [width,height,deviceScaleFactor] of [[390,844,3],[1366,768,1]]) {
@@ -186,7 +187,7 @@ for (const [width,height,deviceScaleFactor] of [[390,844,3],[1366,768,1]]) {
         await page.setViewportSize({width:w,height:h});
         await page.evaluate(monitor);
         const peak=await page.evaluate(sweep);
-        assert.ok(peak.frames>=200);
+        assert.ok(peak.frames>=240);
         checkPeak(w,'sweep',peak);
         await page.locator('[data-view=market]').tap();
         await page.waitForFunction(()=>__rethink.rig.dist<15.1);

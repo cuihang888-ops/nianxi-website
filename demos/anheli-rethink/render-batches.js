@@ -7,6 +7,7 @@ export function packWorld(scene,actors){
   const scale=new THREE.Vector3(),instance=new THREE.Matrix4(),tint=new THREE.Color();
   const frustum=new THREE.Frustum(),vp=new THREE.Matrix4(),last=new THREE.Matrix4();
   const sphere=new THREE.Sphere();
+  const sightline=new THREE.Line3(),closest=new THREE.Vector3();
   const CHUNK=128;
   let active=[],windowKey='',cx,cz,radius;
   let lastHeight=0;
@@ -65,8 +66,11 @@ export function packWorld(scene,actors){
 
   function batch(geometry,mesh,dynamic){
     const m=mesh.material;
-    const key=[geometry.id,m.map?.id,m.roughness,m.metalness,m.flatShading,m.emissive.getHex(),
-      m.emissiveIntensity,mesh.castShadow,mesh.receiveShadow,dynamic].join(':');
+    // Black emissive is unlit regardless of the material's default intensity.
+    // Preserve non-black lanterns while baking ordinary colours per instance.
+    const glow=m.emissive.getHex();
+    const key=[geometry.id,m.map?.id,m.roughness,m.metalness,m.flatShading,glow,
+      glow?m.emissiveIntensity:0,mesh.castShadow,mesh.receiveShadow,dynamic].join(':');
     let group=batches.get(key);
     if(!group){
       const material=m.clone();material.color.set(0xffffff);
@@ -92,7 +96,7 @@ export function packWorld(scene,actors){
       }
       const bounds=mesh.geometry.boundingSphere.clone().applyMatrix4(matrix);
       matrix.scale(scale);
-      const item={matrix,color,bounds,minPixels:mesh.userData.minPixels??.8,fine:batch(form.fine,mesh,dynamic),
+      const item={matrix,color,bounds,canopy:mesh.userData.canopy,minPixels:mesh.userData.minPixels??.8,fine:batch(form.fine,mesh,dynamic),
         coarse:form.coarse&&batch(form.coarse,mesh,dynamic)};
       if(actor){actor.parts.push(item);actor.bounds.union(bounds);}
       else{
@@ -153,11 +157,16 @@ export function packWorld(scene,actors){
     if(changed){
       last.copy(vp);lastHeight=height;frustum.setFromProjectionMatrix(vp);
       selectWindow(rig);
+      sightline.set(camera.position,rig.target);
       for(const cell of active){
         if(!inView(cell.bounds,16)||camera.position.distanceTo(cell.bounds.center)>fogFar+cell.bounds.radius)continue;
         for(const part of cell.parts){
           const {bounds}=part;
           if(!inView(bounds,part.fine.cast?Math.min(16,bounds.radius*2):0))continue;
+          if(part.canopy&&rig.dist<90){
+            sightline.closestPointToPoint(bounds.center,true,closest);
+            if(closest.distanceTo(bounds.center)<bounds.radius+1.5)continue;
+          }
           const d=camera.position.distanceTo(bounds.center);
           const pixels=px*bounds.radius/Math.max(.1,d);
           if(pixels>=part.minPixels&&d-bounds.radius<fogFar)put(part,pixels);
