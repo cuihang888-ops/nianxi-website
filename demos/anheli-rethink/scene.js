@@ -117,7 +117,7 @@ const heightAt=(x,z)=>{
   return rim+roll*Math.min(farmFlat,eastFlat);
 };
 {
-  const geo=new THREE.PlaneGeometry(WORLD.w,WORLD.h,140,105);
+  const geo=new THREE.PlaneGeometry(WORLD.w,WORLD.h,100,75);
   geo.rotateX(-Math.PI/2);
   const pos=geo.attributes.position,colors=[];
   const cA=new THREE.Color('#8fb573'),cB=new THREE.Color('#b5c984'),
@@ -424,7 +424,7 @@ const CAND={x:500,z:-80,side:577};
 {
   const N=1700;
   const trunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(.22,.34,3.4,6),mat('#7a5c3e'),N);
-  const crowns=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.5,1),
+  const crowns=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.5,0),
     new THREE.MeshStandardMaterial({roughness:.95,flatShading:true}),N);
   const m4=new THREE.Matrix4(),col=new THREE.Color();let n=0,guard=0;
   while(n<N&&guard++<30000){
@@ -524,7 +524,7 @@ function signBoard(text,x,y,z,ry=0){
 {
   // farm: rice tufts in rows, water channels, scarecrows
   const half=FARM.side/2;
-  const tuftGeo=new THREE.ConeGeometry(.34,1.15,6);
+  const tuftGeo=new THREE.ConeGeometry(.34,1.15,4);
   const tufts=new THREE.InstancedMesh(tuftGeo,
     new THREE.MeshStandardMaterial({roughness:.95,flatShading:true}),2600);
   const m4=new THREE.Matrix4(),col=new THREE.Color();let n=0;
@@ -724,7 +724,7 @@ function templateStall(x,z,ry,canopyA,canopyB,s=1.15){
     const bx=-1.7+b*1.13;
     mesh(new THREE.CylinderGeometry(.5,.36,.42,12),mat('#b08954'),bx,1.62,.35,g);
     for(let f=0;f<7;f++){
-      mesh(new THREE.SphereGeometry(.17,12,10),
+      mesh(new THREE.SphereGeometry(.17,8,6),
         mat(['#e8a13c','#c94f3d','#7fae5a','#f2d06b'][(b+f)%4],.55),
         bx+(rand()-.5)*.55,1.9+Math.floor(f/4)*.24,.35+(rand()-.5)*.5,g);
     }
@@ -733,7 +733,7 @@ function templateStall(x,z,ry,canopyA,canopyB,s=1.15){
     const crate=mesh(new THREE.BoxGeometry(.95,.7,.95),woodMat,-1.9+b*1.05,.35,1.65,g);
     crate.rotation.y=rand()*.5;
     for(let f=0;f<4;f++)
-      mesh(new THREE.SphereGeometry(.19,12,10),mat(['#a8d49a','#e87a9a','#f2b04a'][f%3],.55),
+      mesh(new THREE.SphereGeometry(.19,8,6),mat(['#a8d49a','#e87a9a','#f2b04a'][f%3],.55),
         -1.9+b*1.05+(rand()-.5)*.5,.82,1.65+(rand()-.5)*.5,g);
   }
   return mergeGroup(g);

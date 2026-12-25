@@ -32744,7 +32744,7 @@ void main() {
     return rim + roll * Math.min(farmFlat, eastFlat);
   };
   {
-    const geo = new PlaneGeometry(WORLD.w, WORLD.h, 140, 105);
+    const geo = new PlaneGeometry(WORLD.w, WORLD.h, 100, 75);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, colors = [];
     const cA = new Color("#8fb573"), cB = new Color("#b5c984"), cC = new Color("#6d9a5e"), cRock = new Color("#9a9584"), tmp3 = new Color();
@@ -33111,7 +33111,7 @@ void main() {
     const N = 1700;
     const trunks = new InstancedMesh(new CylinderGeometry(0.22, 0.34, 3.4, 6), mat("#7a5c3e"), N);
     const crowns = new InstancedMesh(
-      new IcosahedronGeometry(2.5, 1),
+      new IcosahedronGeometry(2.5, 0),
       new MeshStandardMaterial({ roughness: 0.95, flatShading: true }),
       N
     );
@@ -33246,7 +33246,7 @@ void main() {
   }
   {
     const half = FARM.side / 2;
-    const tuftGeo = new ConeGeometry(0.34, 1.15, 6);
+    const tuftGeo = new ConeGeometry(0.34, 1.15, 4);
     const tufts = new InstancedMesh(
       tuftGeo,
       new MeshStandardMaterial({ roughness: 0.95, flatShading: true }),
@@ -33499,7 +33499,7 @@ void main() {
       mesh(new CylinderGeometry(0.5, 0.36, 0.42, 12), mat("#b08954"), bx, 1.62, 0.35, g);
       for (let f = 0; f < 7; f++) {
         mesh(
-          new SphereGeometry(0.17, 12, 10),
+          new SphereGeometry(0.17, 8, 6),
           mat(["#e8a13c", "#c94f3d", "#7fae5a", "#f2d06b"][(b + f) % 4], 0.55),
           bx + (rand() - 0.5) * 0.55,
           1.9 + Math.floor(f / 4) * 0.24,
@@ -33513,7 +33513,7 @@ void main() {
       crate.rotation.y = rand() * 0.5;
       for (let f = 0; f < 4; f++)
         mesh(
-          new SphereGeometry(0.19, 12, 10),
+          new SphereGeometry(0.19, 8, 6),
           mat(["#a8d49a", "#e87a9a", "#f2b04a"][f % 3], 0.55),
           -1.9 + b * 1.05 + (rand() - 0.5) * 0.5,
           0.82,
