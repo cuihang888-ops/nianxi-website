@@ -7,7 +7,20 @@ export function packWorld(scene,actors){
   const scale=new THREE.Vector3(),instance=new THREE.Matrix4(),tint=new THREE.Color();
   const frustum=new THREE.Frustum(),vp=new THREE.Matrix4(),last=new THREE.Matrix4();
   const sphere=new THREE.Sphere();
+  const CHUNK=128;
+  let active=[],windowKey='',cx,cz,radius;
   let lastHeight=0;
+  function inWindow(x,z){
+    return Math.abs(Math.floor(x/CHUNK)-cx)<=radius&&Math.abs(Math.floor(z/CHUNK)-cz)<=radius;
+  }
+  function selectWindow({target,dist}){
+    cx=Math.floor(target.x/CHUNK);cz=Math.floor(target.z/CHUNK);
+    radius=dist>420?Infinity:dist>160?2:1;
+    const key=radius===Infinity?'all':`${cx}:${cz}:${radius}`;
+    if(windowKey===key)return;
+    windowKey=key;
+    active=Array.from(cells.values()).filter(c=>c.backdrop||inWindow(c.x,c.z));
+  }
 
   function shapeFor(geo){
     const {type,parameters:p}=geo;
@@ -84,8 +97,9 @@ export function packWorld(scene,actors){
       if(actor){actor.parts.push(item);actor.bounds.union(bounds);}
       else{
         const {x,z}=bounds.center;
-        const key=`${Math.floor(x/48)}:${Math.floor(z/48)}`;
-        if(!cells.has(key))cells.set(key,{bounds:new THREE.Sphere(),parts:[]});
+        const backdrop=bounds.radius>180;
+        const key=backdrop?'mountains':`${Math.floor(x/CHUNK)}:${Math.floor(z/CHUNK)}`;
+        if(!cells.has(key))cells.set(key,{x,z,backdrop,bounds:new THREE.Sphere(),parts:[]});
         const cell=cells.get(key);cell.bounds.union(bounds);cell.parts.push(item);
       }
     }
@@ -130,7 +144,7 @@ export function packWorld(scene,actors){
     sphere.copy(bounds);sphere.radius+=margin;
     return frustum.intersectsSphere(sphere);
   }
-  return function update(camera,height,fogFar,placementChanged){
+  return function update(camera,height,fogFar,placementChanged,rig){
     camera.updateMatrixWorld();
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     const changed=placementChanged||!last.equals(vp)||height!==lastHeight;
@@ -138,7 +152,8 @@ export function packWorld(scene,actors){
     for(const b of batches.values())if(b.mesh&&(changed||b.dynamic))b.mesh.count=0;
     if(changed){
       last.copy(vp);lastHeight=height;frustum.setFromProjectionMatrix(vp);
-      for(const cell of cells.values()){
+      selectWindow(rig);
+      for(const cell of active){
         if(!inView(cell.bounds,16)||camera.position.distanceTo(cell.bounds.center)>fogFar+cell.bounds.radius)continue;
         for(const part of cell.parts){
           const {bounds}=part;
@@ -150,7 +165,7 @@ export function packWorld(scene,actors){
       }
     }
     for(const {root,parts,bounds,fixed} of moving){
-      if(!root.visible||(fixed&&!changed))continue;
+      if(!root.visible||(fixed&&!changed)||!inWindow(root.position.x,root.position.z))continue;
       root.updateMatrix();
       sphere.copy(bounds).applyMatrix4(root.matrix);
       sphere.radius+=1.6;

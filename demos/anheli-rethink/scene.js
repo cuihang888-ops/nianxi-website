@@ -892,6 +892,12 @@ function placeHouse(){
   placementChanged=true;
 }
 placeHouse();
+// Pack the direction posts with the shops, leaving just the labels as sprites.
+for(const [sx,sz,text] of [[430,MARKET.z+14,'畹町 · 待开放'],[-430,MARKET.z+14,'陇川 · 待开放'],[0,MARKET.z-120,'瑞丽集市']]){
+  mesh(geometry(THREE.CylinderGeometry,.18,.22,4.6,8),mat('#7a5636'),sx,heightAt(sx,sz)+2.3,sz);
+  tbox(5.6,1.5,.22,'#8a6540',sx,heightAt(sx,sz)+4.1,sz);
+  label(text,sx,heightAt(sx,sz)+5.6,sz,.62).userData.direction=true;
+}
 const updateWorld=packWorld(scene,new Set([player,hero,...streetLife.map(c=>c.g),...flock.map(s=>s.group)]));
 materials.clear();geometries.clear();
 // A single soft contact layer grounds the crowd without a shadow pass per part.
@@ -1360,13 +1366,19 @@ function frame(){
   if(cropMesh&&!mature&&Date.now()>=G.readyAt)drawCrops();
   for(const {sp,scale} of labels){
     const d=camera.position.distanceTo(sp.position);
+    if(sp.userData.direction){
+      const width=132*d*2/(camera.projectionMatrix.elements[5]*innerHeight);
+      sp.scale.set(width,width*96/512,1);
+      sp.visible=d<130||(currentView==='overview'&&rig.dist>1200&&sp.position.x!==0);
+      continue;
+    }
     const s=scale*THREE.MathUtils.clamp(d/260,.16,1.6);
     sp.scale.set(26*s,4.9*s,1);
     sp.visible=d>26;
   }
   scene.fog.near=Math.max(90,rig.dist*1.15);scene.fog.far=Math.max(520,rig.dist*3.4);
   updateContacts();
-  renderer.shadowMap.needsUpdate=updateWorld(camera,canvas.height,scene.fog.far,placementChanged);
+  renderer.shadowMap.needsUpdate=updateWorld(camera,canvas.height,scene.fog.far,placementChanged,rig);
   placementChanged=false;
   renderer.render(scene,camera);
 }

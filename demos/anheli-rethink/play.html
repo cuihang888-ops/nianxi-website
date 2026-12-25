@@ -32558,7 +32558,21 @@ void main() {
     const scale = new Vector3(), instance = new Matrix4(), tint = new Color();
     const frustum = new Frustum(), vp = new Matrix4(), last = new Matrix4();
     const sphere = new Sphere();
+    const CHUNK = 128;
+    let active = [], windowKey = "", cx, cz, radius;
     let lastHeight = 0;
+    function inWindow(x, z) {
+      return Math.abs(Math.floor(x / CHUNK) - cx) <= radius && Math.abs(Math.floor(z / CHUNK) - cz) <= radius;
+    }
+    function selectWindow({ target, dist }) {
+      cx = Math.floor(target.x / CHUNK);
+      cz = Math.floor(target.z / CHUNK);
+      radius = dist > 420 ? Infinity : dist > 160 ? 2 : 1;
+      const key = radius === Infinity ? "all" : `${cx}:${cz}:${radius}`;
+      if (windowKey === key) return;
+      windowKey = key;
+      active = Array.from(cells.values()).filter((c) => c.backdrop || inWindow(c.x, c.z));
+    }
     function shapeFor(geo) {
       const { type, parameters: p } = geo;
       scale.setScalar(1);
@@ -32660,8 +32674,9 @@ void main() {
           actor.bounds.union(bounds);
         } else {
           const { x, z } = bounds.center;
-          const key = `${Math.floor(x / 48)}:${Math.floor(z / 48)}`;
-          if (!cells.has(key)) cells.set(key, { bounds: new Sphere(), parts: [] });
+          const backdrop = bounds.radius > 180;
+          const key = backdrop ? "mountains" : `${Math.floor(x / CHUNK)}:${Math.floor(z / CHUNK)}`;
+          if (!cells.has(key)) cells.set(key, { x, z, backdrop, bounds: new Sphere(), parts: [] });
           const cell = cells.get(key);
           cell.bounds.union(bounds);
           cell.parts.push(item);
@@ -32712,7 +32727,7 @@ void main() {
       sphere.radius += margin;
       return frustum.intersectsSphere(sphere);
     }
-    return function update(camera2, height, fogFar, placementChanged2) {
+    return function update(camera2, height, fogFar, placementChanged2, rig2) {
       camera2.updateMatrixWorld();
       vp.multiplyMatrices(camera2.projectionMatrix, camera2.matrixWorldInverse);
       const changed = placementChanged2 || !last.equals(vp) || height !== lastHeight;
@@ -32722,7 +32737,8 @@ void main() {
         last.copy(vp);
         lastHeight = height;
         frustum.setFromProjectionMatrix(vp);
-        for (const cell of cells.values()) {
+        selectWindow(rig2);
+        for (const cell of active) {
           if (!inView(cell.bounds, 16) || camera2.position.distanceTo(cell.bounds.center) > fogFar + cell.bounds.radius) continue;
           for (const part of cell.parts) {
             const { bounds } = part;
@@ -32734,7 +32750,7 @@ void main() {
         }
       }
       for (const { root, parts, bounds, fixed } of moving) {
-        if (!root.visible || fixed && !changed) continue;
+        if (!root.visible || fixed && !changed || !inWindow(root.position.x, root.position.z)) continue;
         root.updateMatrix();
         sphere.copy(bounds).applyMatrix4(root.matrix);
         sphere.radius += 1.6;
@@ -33853,6 +33869,11 @@ void main() {
     placementChanged = true;
   }
   placeHouse();
+  for (const [sx, sz, text] of [[430, MARKET.z + 14, "\u7579\u753A \xB7 \u5F85\u5F00\u653E"], [-430, MARKET.z + 14, "\u9647\u5DDD \xB7 \u5F85\u5F00\u653E"], [0, MARKET.z - 120, "\u745E\u4E3D\u96C6\u5E02"]]) {
+    mesh(geometry(CylinderGeometry, 0.18, 0.22, 4.6, 8), mat("#7a5636"), sx, heightAt(sx, sz) + 2.3, sz);
+    tbox(5.6, 1.5, 0.22, "#8a6540", sx, heightAt(sx, sz) + 4.1, sz);
+    label(text, sx, heightAt(sx, sz) + 5.6, sz, 0.62).userData.direction = true;
+  }
   var updateWorld = packWorld(scene, /* @__PURE__ */ new Set([player, hero, ...streetLife.map((c) => c.g), ...flock.map((s) => s.group)]));
   materials.clear();
   geometries.clear();
@@ -34443,6 +34464,12 @@ void main() {
     if (cropMesh && !mature && Date.now() >= G.readyAt) drawCrops();
     for (const { sp: sp2, scale } of labels) {
       const d = camera.position.distanceTo(sp2.position);
+      if (sp2.userData.direction) {
+        const width = 132 * d * 2 / (camera.projectionMatrix.elements[5] * innerHeight);
+        sp2.scale.set(width, width * 96 / 512, 1);
+        sp2.visible = d < 130 || currentView === "overview" && rig.dist > 1200 && sp2.position.x !== 0;
+        continue;
+      }
       const s = scale * MathUtils.clamp(d / 260, 0.16, 1.6);
       sp2.scale.set(26 * s, 4.9 * s, 1);
       sp2.visible = d > 26;
@@ -34450,7 +34477,7 @@ void main() {
     scene.fog.near = Math.max(90, rig.dist * 1.15);
     scene.fog.far = Math.max(520, rig.dist * 3.4);
     updateContacts();
-    renderer.shadowMap.needsUpdate = updateWorld(camera, canvas.height, scene.fog.far, placementChanged);
+    renderer.shadowMap.needsUpdate = updateWorld(camera, canvas.height, scene.fog.far, placementChanged, rig);
     placementChanged = false;
     renderer.render(scene, camera);
   }
