@@ -34,7 +34,7 @@
   <div id="stats"></div>
   <div id="toast"></div>
   <div id="actions">
-    <button data-act="buy">圈地买地</button>
+    <button data-act="draw">自由圈地</button><button data-act="finish">完成测算</button><button data-act="zone-plant">划种植区</button><button data-act="zone-stock">划养殖区</button><button data-act="zone-house">建房</button><button data-act="sellhouse">卖房</button>
     <button data-act="plant">种地</button>
     <button data-act="harvest">收获</button>
     <button data-act="sell">去集市卖货</button>
@@ -17607,6 +17607,114 @@
       return new _PlaneGeometry(data.width, data.height, data.widthSegments, data.heightSegments);
     }
   };
+  var ShapeGeometry = class _ShapeGeometry extends BufferGeometry {
+    /**
+     * Constructs a new shape geometry.
+     *
+     * @param {Shape|Array<Shape>} [shapes] - A shape or an array of shapes.
+     * @param {number} [curveSegments=12] - Number of segments per shape.
+     */
+    constructor(shapes = new Shape([new Vector2(0, 0.5), new Vector2(-0.5, -0.5), new Vector2(0.5, -0.5)]), curveSegments = 12) {
+      super();
+      this.type = "ShapeGeometry";
+      this.parameters = {
+        shapes,
+        curveSegments
+      };
+      const indices = [];
+      const vertices = [];
+      const normals = [];
+      const uvs = [];
+      let groupStart = 0;
+      let groupCount = 0;
+      if (Array.isArray(shapes) === false) {
+        addShape(shapes);
+      } else {
+        for (let i = 0; i < shapes.length; i++) {
+          addShape(shapes[i]);
+          this.addGroup(groupStart, groupCount, i);
+          groupStart += groupCount;
+          groupCount = 0;
+        }
+      }
+      this.setIndex(indices);
+      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+      this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+      function addShape(shape) {
+        const indexOffset = vertices.length / 3;
+        const points = shape.extractPoints(curveSegments);
+        let shapeVertices = points.shape;
+        const shapeHoles = points.holes;
+        if (ShapeUtils.isClockWise(shapeVertices) === false) {
+          shapeVertices = shapeVertices.reverse();
+        }
+        for (let i = 0, l = shapeHoles.length; i < l; i++) {
+          const shapeHole = shapeHoles[i];
+          if (ShapeUtils.isClockWise(shapeHole) === true) {
+            shapeHoles[i] = shapeHole.reverse();
+          }
+        }
+        const faces = ShapeUtils.triangulateShape(shapeVertices, shapeHoles);
+        for (let i = 0, l = shapeHoles.length; i < l; i++) {
+          const shapeHole = shapeHoles[i];
+          shapeVertices = shapeVertices.concat(shapeHole);
+        }
+        for (let i = 0, l = shapeVertices.length; i < l; i++) {
+          const vertex2 = shapeVertices[i];
+          vertices.push(vertex2.x, vertex2.y, 0);
+          normals.push(0, 0, 1);
+          uvs.push(vertex2.x, vertex2.y);
+        }
+        for (let i = 0, l = faces.length; i < l; i++) {
+          const face = faces[i];
+          const a = face[0] + indexOffset;
+          const b = face[1] + indexOffset;
+          const c = face[2] + indexOffset;
+          indices.push(a, b, c);
+          groupCount += 3;
+        }
+      }
+    }
+    copy(source) {
+      super.copy(source);
+      this.parameters = Object.assign({}, source.parameters);
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      const shapes = this.parameters.shapes;
+      return toJSON(shapes, data);
+    }
+    /**
+     * Factory method for creating an instance of this class from the given
+     * JSON object.
+     *
+     * @param {Object} data - A JSON object representing the serialized geometry.
+     * @param {Array<Shape>} shapes - An array of shapes.
+     * @return {ShapeGeometry} A new instance.
+     */
+    static fromJSON(data, shapes) {
+      const geometryShapes = [];
+      for (let j = 0, jl = data.shapes.length; j < jl; j++) {
+        const shape = shapes[data.shapes[j]];
+        geometryShapes.push(shape);
+      }
+      return new _ShapeGeometry(geometryShapes, data.curveSegments);
+    }
+  };
+  function toJSON(shapes, data) {
+    data.shapes = [];
+    if (Array.isArray(shapes)) {
+      for (let i = 0, l = shapes.length; i < l; i++) {
+        const shape = shapes[i];
+        data.shapes.push(shape.uuid);
+      }
+    } else {
+      data.shapes.push(shapes.uuid);
+    }
+    return data;
+  }
   var SphereGeometry = class _SphereGeometry extends BufferGeometry {
     /**
      * Constructs a new sphere geometry.
@@ -33379,6 +33487,15 @@ void main() {
     raycaster.setFromCamera(ndc, camera);
     const hits = raycaster.intersectObjects(scene.children, true);
     const hit = hits.find((h) => h.point.y < 14);
+    if (hit && drawing) {
+      drawPts.push({ x: Math.round(hit.point.x), z: Math.round(hit.point.z) });
+      redrawDraft();
+      if (drawPts.length >= 3) {
+        const q = quotePolygon(drawPts);
+        toast("\u5DF2\u5708 " + drawPts.length + " \u70B9 \xB7 " + q.mu + "\u4EA9 \xB7 \u9884\u8BA1 " + q.total + " \u5B89\u5E01\uFF0C\u70B9\u5B8C\u6210\u6D4B\u7B97");
+      } else toast("\u7EE7\u7EED\u70B9\u5730\u9762\u5708\u5730\uFF0C\u81F3\u5C113\u4E2A\u70B9");
+      return;
+    }
     if (hit) {
       moveTarget = new Vector3(
         MathUtils.clamp(hit.point.x, -960, 960),
@@ -33435,7 +33552,59 @@ void main() {
   renderStats();
   function act(name) {
     const now = Date.now();
-    if (name === "buy") {
+    if (name === "draw") {
+      drawing = true;
+      drawPts = [];
+      redrawDraft();
+      toast("\u81EA\u7531\u5708\u5730\uFF1A\u4F9D\u6B21\u70B9\u5730\u9762\u843D\u70B9\uFF0C\u4EFB\u610F\u5F62\u72B6\uFF0C\u70B9\u5B8C\u6210\u6D4B\u7B97");
+    } else if (name === "finish") {
+      if (drawPts.length < 3) return toast("\u81F3\u5C11\u70B93\u4E2A\u70B9\u624D\u80FD\u6210\u4E00\u5757\u5730");
+      const q = quotePolygon(drawPts);
+      if (q.mu < 0.5) return toast("\u8FD9\u5757\u5730\u592A\u5C0F\u4E86\uFF08" + q.mu + "\u4EA9\uFF09\uFF0C\u5708\u5927\u4E00\u70B9");
+      if (G.coins < q.total) return toast(q.mu + "\u4EA9\u9700 " + q.total + " \u5B89\u5E01\uFF08\u5730\u4EF7" + q.landCost + "+\u7BF1\u7B06" + q.fenceCost + "\uFF09\uFF0C\u4F59\u989D\u4E0D\u591F");
+      G.coins -= q.total;
+      G.treasury += q.total;
+      G.land = { x: q.cx, z: q.cz, side: Math.round(Math.sqrt(q.area)), mu: q.mu, pts: drawPts, perimeter: q.perimeter };
+      drawPolygonFill(drawPts, "#ffe9a8", 0.25);
+      dashedRect(q.cx, q.cz, 1);
+      const outline = new Line(
+        new BufferGeometry().setFromPoints([...drawPts, drawPts[0]].map((p) => new Vector3(p.x, 2, p.z))),
+        new LineBasicMaterial({ color: "#fff2b8" })
+      );
+      scene.add(outline);
+      clearDraft();
+      toast("\u4E70\u4E0B " + q.mu + "\u4EA9\uFF08" + q.area + "\u33A1\uFF0C\u5468\u957F" + q.perimeter + "\u7C73\uFF09\u82B1 " + q.total + "\uFF0C\u79BB\u96C6\u5E02" + q.distMarket + "\u7C73\uFF0C\u5730\u4EF7" + q.pricePerMu + "/\u4EA9\uFF0C\u7EF4\u62A4" + q.upkeep + "/\u5929");
+    } else if (name.startsWith("zone-") || name === "sellhouse") {
+      if (name === "sellhouse") {
+        if (!G.house) return toast("\u8FD8\u6CA1\u5EFA\u623F");
+        const v = houseValue();
+        G.coins += v;
+        G.house = null;
+        toast("\u623F\u5B50\u5356\u51FA " + v + " \u5B89\u5E01\uFF08\u9020\u4EF7" + HOUSE_BUILD_COST + "\uFF0C\u4F4D\u7F6E\u51B3\u5B9A\u552E\u4EF7\uFF09");
+      } else {
+        if (!G.land || !G.land.pts) return toast("\u5148\u81EA\u7531\u5708\u5730\u4E70\u5730");
+        const px2 = player.position.x, pz2 = player.position.z;
+        if (!pointInPolygon(px2, pz2, G.land.pts)) return toast("\u8D70\u5230\u4F60\u7684\u5730\u91CC\u9762\u518D\u5212\u533A\u57DF");
+        const kind = name === "zone-plant" ? "\u79CD\u690D\u533A" : name === "zone-stock" ? "\u517B\u6B96\u533A" : "\u5EFA\u623F\u533A";
+        if (name === "zone-house") {
+          if (G.house) return toast("\u5DF2\u7ECF\u6709\u623F\u4E86\uFF0C\u5148\u5356\u623F");
+          if (G.coins < HOUSE_BUILD_COST) return toast("\u5EFA\u623F\u9020\u4EF7 " + HOUSE_BUILD_COST + " \u5B89\u5E01\uFF08\u54EA\u91CC\u90FD\u4E00\u6837\uFF09");
+          G.coins -= HOUSE_BUILD_COST;
+          G.house = { x: Math.round(px2), z: Math.round(pz2) };
+          templateHouse(px2, pz2, player.rotation.y, "#5f8266", 1.35);
+          toast("\u623F\u5B50\u5EFA\u597D\uFF0C\u9020\u4EF7" + HOUSE_BUILD_COST + "\uFF0C\u5F53\u524D\u4F4D\u7F6E\u4F30\u503C " + houseValue() + " \u5B89\u5E01");
+        } else {
+          G.zones.push({ kind, x: Math.round(px2), z: Math.round(pz2) });
+          const zonePts = [];
+          for (let i = 0; i < 8; i++) {
+            const a = i / 8 * Math.PI * 2;
+            zonePts.push({ x: px2 + Math.cos(a) * 16, z: pz2 + Math.sin(a) * 16 });
+          }
+          drawPolygonFill(zonePts, name === "zone-plant" ? "#7fb85a" : "#e3b84a", 0.35);
+          toast(kind + "\u5212\u597D\u4E86\uFF08\u534A\u5F8416\u7C73\uFF09\uFF0C\u53EF\u4EE5\u79CD\u5730/\u517B\u6B96\u4E86");
+        }
+      }
+    } else if (name === "buy") {
       if (G.land) return toast("\u5DF2\u7ECF\u6709 " + G.land.mu + " \u4EA9\u5730\u4E86\uFF0C\u5148\u7ECF\u8425\u597D\u5B83");
       const mu = 30, side = Math.round(Math.sqrt(mu * 666.67)), price = mu * 260;
       if (G.coins < price) return toast("\u4E70 " + mu + " \u4EA9\u9700\u8981 " + price + " \u5B89\u5E01\uFF0C\u5148\u6253\u5DE5\u6512\u94B1");
@@ -33492,8 +33661,123 @@ void main() {
     save();
     renderStats();
   }
+  var MARKET_POS = { x: 0, z: MARKET.z };
+  function distToMarket(x, z) {
+    return Math.hypot(x - MARKET_POS.x, z - MARKET_POS.z);
+  }
+  function landPricePerMu(d) {
+    return Math.round(120 + 880 * Math.exp(-d / 420));
+  }
+  function locationFactor(d) {
+    return 0.55 + 1.65 * Math.exp(-d / 420);
+  }
+  function upkeepPerDay(d, mu, hasHouse) {
+    const base = mu * (0.35 + 2.4 * Math.exp(-d / 420));
+    return Math.round(base + (hasHouse ? 6 + 26 * Math.exp(-d / 420) : 0));
+  }
+  function polygonArea(pts) {
+    let a = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      a += p.x * q.z - q.x * p.z;
+    }
+    return Math.abs(a / 2);
+  }
+  function polygonPerimeter(pts) {
+    let p = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      p += Math.hypot(b.x - a.x, b.z - a.z);
+    }
+    return p;
+  }
+  function pointInPolygon(x, z, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const a = pts[i], b = pts[j];
+      if (a.z > z !== b.z > z && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+    }
+    return inside;
+  }
+  function quotePolygon(pts, withFence = true) {
+    const area2 = polygonArea(pts), mu = area2 / 666.67, per = polygonPerimeter(pts);
+    const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
+    const d = distToMarket(cx, cz), perMu = landPricePerMu(d);
+    const landCost = Math.round(mu * perMu), fenceCost = withFence ? Math.round(per * 3) : 0;
+    return {
+      area: Math.round(area2),
+      mu: +mu.toFixed(2),
+      perimeter: Math.round(per),
+      cx: Math.round(cx),
+      cz: Math.round(cz),
+      distMarket: Math.round(d),
+      pricePerMu: perMu,
+      landCost,
+      fenceCost,
+      total: landCost + fenceCost,
+      upkeep: upkeepPerDay(d, mu, false)
+    };
+  }
+  var drawing = false;
+  var drawPts = [];
+  var drawLine = null;
+  var drawMarkers = [];
+  function redrawDraft() {
+    if (drawLine) {
+      scene.remove(drawLine);
+      drawLine = null;
+    }
+    drawMarkers.forEach((m) => scene.remove(m));
+    drawMarkers = [];
+    for (const p of drawPts) {
+      const m = mesh(new SphereGeometry(1.1, 10, 8), mat("#e86a4a"), p.x, heightAt(p.x, p.z) + 1.6, p.z);
+      drawMarkers.push(m);
+    }
+    if (drawPts.length > 1) {
+      const pts = [...drawPts, drawPts[0]];
+      const geo = new BufferGeometry().setFromPoints(
+        pts.map((p) => new Vector3(p.x, heightAt(p.x, p.z) + 1.6, p.z))
+      );
+      drawLine = new Line(geo, new LineBasicMaterial({ color: "#e86a4a" }));
+      scene.add(drawLine);
+    }
+  }
+  function clearDraft() {
+    drawing = false;
+    drawPts = [];
+    redrawDraft();
+  }
+  function drawPolygonFill(pts, color, opacity = 0.22) {
+    const shape = new Shape(pts.map((p) => new Vector2(p.x, -p.z)));
+    const geo = new ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2);
+    const m = new Mesh(geo, new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+    m.position.y = 1.1;
+    scene.add(m);
+    return m;
+  }
+  G.zones = G.zones || [];
+  G.house = G.house || null;
+  G.lastUpkeep = G.lastUpkeep || Date.now();
+  var HOUSE_BUILD_COST = 2600;
+  function houseValue() {
+    if (!G.house) return 0;
+    return Math.round(HOUSE_BUILD_COST * locationFactor(distToMarket(G.house.x, G.house.z)));
+  }
+  setInterval(() => {
+    if (!G.land) return;
+    const d = distToMarket(G.land.x, G.land.z);
+    const cost = upkeepPerDay(d, G.land.mu, !!G.house);
+    if (G.coins >= cost) {
+      G.coins -= cost;
+      G.treasury += cost;
+      toast("\u7EF4\u62A4\u8D39 -" + cost + " \u5B89\u5E01\uFF08\u79BB\u96C6\u5E02" + Math.round(d) + "\u7C73\uFF0C\u8D8A\u8FD1\u8D8A\u8D35\uFF09");
+    } else toast("\u7EF4\u62A4\u8D39 " + cost + " \u5B89\u5E01\u4F59\u989D\u4E0D\u8DB3\uFF0C\u5148\u6253\u5DE5/\u5356\u8D27");
+    save();
+    renderStats();
+  }, 18e4);
   document.querySelectorAll("#actions button").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
-  window.__trial = { act, state: () => G, player };
+  window.__trial = { act, state: () => G, player, quote: typeof quotePolygon === "function" ? quotePolygon : null };
   var rig = { target: new Vector3(0, 1.6, -57), dist: 15, yaw: 0.55, pitch: 0.34, goalTarget: new Vector3(0, 1.6, -57), goalDist: 15, goalYaw: 0.55, goalPitch: 0.34 };
   var views = {
     market: { target: [0, 1.6, -57], dist: 15, yaw: 0.55, pitch: 0.34, label: "\u2460 \u96C6\u5E02\u8857\u53E3 \xB7 \u4EBA\u7AD9\u5728\u94FA\u9762\u95E8\u53E3" },

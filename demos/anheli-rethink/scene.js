@@ -833,6 +833,14 @@ canvas.addEventListener('pointerup',e=>{
   raycaster.setFromCamera(ndc,camera);
   const hits=raycaster.intersectObjects(scene.children,true);
   const hit=hits.find(h=>h.point.y<14);
+  if(hit&&drawing){
+    drawPts.push({x:Math.round(hit.point.x),z:Math.round(hit.point.z)});
+    redrawDraft();
+    if(drawPts.length>=3){const q=quotePolygon(drawPts);
+      toast('已圈 '+drawPts.length+' 点 · '+q.mu+'亩 · 预计 '+q.total+' 安币，点完成测算');}
+    else toast('继续点地面圈地，至少3个点');
+    return;
+  }
   if(hit){
     moveTarget=new THREE.Vector3(
       THREE.MathUtils.clamp(hit.point.x,-960,960),0,
@@ -879,7 +887,49 @@ function drawCrops(){
 drawCrops();renderStats();
 function act(name){
   const now=Date.now();
-  if(name==='buy'){
+  if(name==='draw'){
+    drawing=true;drawPts=[];redrawDraft();
+    toast('自由圈地：依次点地面落点，任意形状，点完成测算');
+  }else if(name==='finish'){
+    if(drawPts.length<3)return toast('至少点3个点才能成一块地');
+    const q=quotePolygon(drawPts);
+    if(q.mu<0.5)return toast('这块地太小了（'+q.mu+'亩），圈大一点');
+    if(G.coins<q.total)return toast(q.mu+'亩需 '+q.total+' 安币（地价'+q.landCost+'+篱笆'+q.fenceCost+'），余额不够');
+    G.coins-=q.total;G.treasury+=q.total;
+    G.land={x:q.cx,z:q.cz,side:Math.round(Math.sqrt(q.area)),mu:q.mu,pts:drawPts,perimeter:q.perimeter};
+    drawPolygonFill(drawPts,'#ffe9a8',.25);
+    dashedRect(q.cx,q.cz,1); // marker
+    const outline=new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([...drawPts,drawPts[0]].map(p=>new THREE.Vector3(p.x,2,p.z))),
+      new THREE.LineBasicMaterial({color:'#fff2b8'}));
+    scene.add(outline);
+    clearDraft();
+    toast('买下 '+q.mu+'亩（'+q.area+'㎡，周长'+q.perimeter+'米）花 '+q.total+'，离集市'+q.distMarket+'米，地价'+q.pricePerMu+'/亩，维护'+q.upkeep+'/天');
+  }else if(name.startsWith('zone-')||name==='sellhouse'){
+    if(name==='sellhouse'){
+      if(!G.house)return toast('还没建房');
+      const v=houseValue();G.coins+=v;G.house=null;
+      toast('房子卖出 '+v+' 安币（造价'+HOUSE_BUILD_COST+'，位置决定售价）');
+    }else{
+      if(!G.land||!G.land.pts)return toast('先自由圈地买地');
+      const px=player.position.x,pz=player.position.z;
+      if(!pointInPolygon(px,pz,G.land.pts))return toast('走到你的地里面再划区域');
+      const kind=name==='zone-plant'?'种植区':name==='zone-stock'?'养殖区':'建房区';
+      if(name==='zone-house'){
+        if(G.house)return toast('已经有房了，先卖房');
+        if(G.coins<HOUSE_BUILD_COST)return toast('建房造价 '+HOUSE_BUILD_COST+' 安币（哪里都一样）');
+        G.coins-=HOUSE_BUILD_COST;G.house={x:Math.round(px),z:Math.round(pz)};
+        templateHouse(px,pz,player.rotation.y,'#5f8266',1.35);
+        toast('房子建好，造价'+HOUSE_BUILD_COST+'，当前位置估值 '+houseValue()+' 安币');
+      }else{
+        G.zones.push({kind,x:Math.round(px),z:Math.round(pz)});
+        const zonePts=[];for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
+          zonePts.push({x:px+Math.cos(a)*16,z:pz+Math.sin(a)*16});}
+        drawPolygonFill(zonePts,name==='zone-plant'?'#7fb85a':'#e3b84a',.35);
+        toast(kind+'划好了（半径16米），可以种地/养殖了');
+      }
+    }
+  }else if(name==='buy'){
     if(G.land)return toast('已经有 '+G.land.mu+' 亩地了，先经营好它');
     const mu=30,side=Math.round(Math.sqrt(mu*666.67)),price=mu*260;
     if(G.coins<price)return toast('买 '+mu+' 亩需要 '+price+' 安币，先打工攒钱');
@@ -922,9 +972,85 @@ function act(name){
   }
   save();renderStats();
 }
+
+// ---- open-world economy: freeform land, location pricing, upkeep ----
+const MARKET_POS={x:0,z:MARKET.z};
+function distToMarket(x,z){return Math.hypot(x-MARKET_POS.x,z-MARKET_POS.z);}
+function landPricePerMu(d){ // market centre expensive, outward cheaper
+  return Math.round(120+880*Math.exp(-d/420));
+}
+function locationFactor(d){return 0.55+1.65*Math.exp(-d/420);} // house resale multiplier
+function upkeepPerDay(d,mu,hasHouse){
+  const base=mu*(0.35+2.4*Math.exp(-d/420));
+  return Math.round(base+(hasHouse?6+26*Math.exp(-d/420):0));
+}
+function polygonArea(pts){
+  let a=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];a+=p.x*q.z-q.x*p.z;}
+  return Math.abs(a/2);
+}
+function polygonPerimeter(pts){
+  let p=0;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];p+=Math.hypot(b.x-a.x,b.z-a.z);}
+  return p;
+}
+function pointInPolygon(x,z,pts){
+  let inside=false;
+  for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+    const a=pts[i],b=pts[j];
+    if(((a.z>z)!==(b.z>z))&&(x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x))inside=!inside;
+  }
+  return inside;
+}
+function quotePolygon(pts,withFence=true){
+  const area=polygonArea(pts),mu=area/666.67,per=polygonPerimeter(pts);
+  const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cz=pts.reduce((s,p)=>s+p.z,0)/pts.length;
+  const d=distToMarket(cx,cz),perMu=landPricePerMu(d);
+  const landCost=Math.round(mu*perMu),fenceCost=withFence?Math.round(per*3):0;
+  return {area:Math.round(area),mu:+mu.toFixed(2),perimeter:Math.round(per),cx:Math.round(cx),cz:Math.round(cz),
+    distMarket:Math.round(d),pricePerMu:perMu,landCost,fenceCost,total:landCost+fenceCost,
+    upkeep:upkeepPerDay(d,mu,false)};
+}
+let drawing=false,drawPts=[],drawLine=null,drawMarkers=[];
+function redrawDraft(){
+  if(drawLine){scene.remove(drawLine);drawLine=null;}
+  drawMarkers.forEach(m=>scene.remove(m));drawMarkers=[];
+  for(const p of drawPts){
+    const m=mesh(new THREE.SphereGeometry(1.1,10,8),mat('#e86a4a'),p.x,heightAt(p.x,p.z)+1.6,p.z);
+    drawMarkers.push(m);
+  }
+  if(drawPts.length>1){
+    const pts=[...drawPts,drawPts[0]];
+    const geo=new THREE.BufferGeometry().setFromPoints(
+      pts.map(p=>new THREE.Vector3(p.x,heightAt(p.x,p.z)+1.6,p.z)));
+    drawLine=new THREE.Line(geo,new THREE.LineBasicMaterial({color:'#e86a4a'}));
+    scene.add(drawLine);
+  }
+}
+function clearDraft(){drawing=false;drawPts=[];redrawDraft();}
+function drawPolygonFill(pts,color,opacity=.22){
+  const shape=new THREE.Shape(pts.map(p=>new THREE.Vector2(p.x,-p.z)));
+  const geo=new THREE.ShapeGeometry(shape);geo.rotateX(-Math.PI/2);
+  const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false}));
+  m.position.y=1.1;scene.add(m);return m;
+}
+G.zones=G.zones||[];G.house=G.house||null;G.lastUpkeep=G.lastUpkeep||Date.now();
+const HOUSE_BUILD_COST=2600; // same house, same build cost everywhere
+function houseValue(){
+  if(!G.house)return 0;
+  return Math.round(HOUSE_BUILD_COST*locationFactor(distToMarket(G.house.x,G.house.z)));
+}
+// upkeep tick: 1 game day = 3 real minutes in trial
+setInterval(()=>{
+  if(!G.land)return;
+  const d=distToMarket(G.land.x,G.land.z);
+  const cost=upkeepPerDay(d,G.land.mu,!!G.house);
+  if(G.coins>=cost){G.coins-=cost;G.treasury+=cost;toast('维护费 -'+cost+' 安币（离集市'+Math.round(d)+'米，越近越贵）');}
+  else toast('维护费 '+cost+' 安币余额不足，先打工/卖货');
+  save();renderStats();
+},180000);
+
 document.querySelectorAll('#actions button').forEach(b=>
   b.addEventListener('click',()=>act(b.dataset.act)));
-window.__trial={act,state:()=>G,player};
+window.__trial={act,state:()=>G,player,quote:typeof quotePolygon==='function'?quotePolygon:null};
 
 // ---- camera rig: continuous zoom street -> overview ----
 const rig={target:new THREE.Vector3(0,1.6,-57),dist:15,yaw:.55,pitch:.34,goalTarget:new THREE.Vector3(0,1.6,-57),goalDist:15,goalYaw:.55,goalPitch:.34};
