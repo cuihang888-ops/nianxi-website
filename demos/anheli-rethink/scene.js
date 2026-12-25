@@ -599,15 +599,23 @@ function mergeGroup(g){
   g.traverse(child=>{
     if(child===g||!child.isMesh||child.isInstancedMesh)return;
     if(!child.geometry||!child.material||Array.isArray(child.material))return;
-    if(child.material.transparent||child.material.emissiveIntensity>0)return;
+    if(child.material.transparent||child.material.emissive&&child.material.emissive.getHex()!==0)return;
     const local=new THREE.Matrix4().multiplyMatrices(inv,child.matrixWorld);
     const geo=child.geometry.clone().applyMatrix4(local);
-    const key=child.material.uuid;
-    if(!byMat.has(key))byMat.set(key,{material:child.material,geos:[]});
-    byMat.get(key).geos.push(geo);removable.push(child);
+    let key=child.material.uuid;
+    if(!child.material.map&&child.material.color){
+      const c=child.material.color,n=geo.attributes.position.count;
+      const cols=new Float32Array(n*3);
+      for(let i=0;i<n;i++){cols[i*3]=c.r;cols[i*3+1]=c.g;cols[i*3+2]=c.b;}
+      geo.setAttribute('color',new THREE.BufferAttribute(cols,3));
+      key='vertex-color';
+    }
+    if(!byMat.has(key))byMat.set(key,{material:key==='vertex-color'
+      ?new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95}):child.material,geos:[]});
+    byMat.get(key).geos.push(geo);child.userData.mergeKey=key;removable.push(child);
   });
   for(const {material,geos} of byMat.values()){
-    if(geos.length<3)continue;
+    if(geos.length<2)continue;
     try{
       const merged=mergeGeometries(geos,false);
       if(!merged)continue;
@@ -616,8 +624,8 @@ function mergeGroup(g){
     }catch(e){}
   }
   for(const child of removable){
-    const entry=byMat.get(child.material.uuid);
-    if(entry&&entry.geos.length>=3)child.parent&&child.parent.remove(child);
+    const entry=byMat.get(child.userData.mergeKey);
+    if(entry&&entry.geos.length>=2)child.parent&&child.parent.remove(child);
   }
   return g;
 }
@@ -1096,6 +1104,8 @@ for(const [sx,sz,text] of [[430,MARKET.z+14,'畹町 · 待开放'],[-430,MARKET.
   label(text,sx,heightAt(sx,sz)+5.6,sz,.62);
 }
 
+// final merge pass over every top-level group (animated groups move as a whole)
+for(const child of [...scene.children])if(child.isGroup)mergeGroup(child);
 // merge static scene-level meshes per material: one draw call per material
 {
   scene.updateMatrixWorld(true);
@@ -1107,7 +1117,8 @@ for(const [sx,sz,text] of [[430,MARKET.z+14,'畹町 · 待开放'],[-430,MARKET.
     const geo=child.geometry.clone().applyMatrix4(child.matrixWorld);
     if(!geo.attributes.normal)geo.computeVertexNormals();
     const key=child.material.uuid;
-    if(!byMat.has(key))byMat.set(key,{material:child.material,geos:[]});
+    if(!byMat.has(key))byMat.set(key,{material:key==='vertex-color'
+      ?new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95}):child.material,geos:[]});
     byMat.get(key).geos.push(geo);
     removable.push(child);
   }
