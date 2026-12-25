@@ -200,7 +200,10 @@ label('瑞丽大道',-330,20,-95,1.7);
 
 // ---- market: low shops + stalls, person-scale ----
 const MARKET={x:0,z:-60};
+const FARM={x:-310,z:310,side:447};
+const GATE={x:-122,z:155};
 function footY(x,z){
+  if(Math.abs(x-FARM.x)<FARM.side/2&&Math.abs(z-FARM.z)<FARM.side/2)return .7;
   const road=MARKET.z+(x<0?-x*.016:x*.024);
   return Math.abs(x)<460&&Math.abs(z-road)<7.5?.55:heightAt(x,z);
 }
@@ -351,13 +354,28 @@ function horse(x,z){
 horse(16,-34);
 
 // ---- 300亩 farm: 447×447m, courtyard at NE corner ----
-const FARM={x:-310,z:310,side:447};
 {
   const half=FARM.side/2;
   const plotColors=['#a8c86a','#8fbc5e','#c9d977','#7fb8a8','#e3cf7a','#9cc46e'];
   const cols=9,rows=9,pw=FARM.side/cols,pd=FARM.side/rows;
+  const meadow=canvasTexture((g,w,h)=>{
+    // Keep ground detail independent of the world's placement sequence.
+    let seed=317;
+    const next=()=>((seed=seed*16807%2147483647)/2147483647);
+    g.fillStyle='#f1fcde';g.fillRect(0,0,w,h);
+    for(let i=0;i<400;i++){
+      const x=w*next(),y=h*next(),r=3+next()*20;
+      g.fillStyle=i%2?'rgba(78,145,54,.08)':'rgba(255,242,165,.20)';
+      oval(g,x,y,r,r*.48,next()*2);g.fill();
+    }
+    for(let i=0;i<1400;i++){
+      const x=w*next(),y=h*next();
+      g.strokeStyle=i%2?'#d5e9bd':'#ffffe8';g.lineWidth=1.7;
+      g.beginPath();g.moveTo(x-3,y-2);g.lineTo(x,y);g.lineTo(x+1,y-4);g.stroke();
+    }
+  },512,512,4,4);
   const inst=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
-    new THREE.MeshStandardMaterial({roughness:.9}),cols*rows);
+    new THREE.MeshStandardMaterial({map:meadow,roughness:.9}),cols*rows);
   const m4=new THREE.Matrix4(),col=new THREE.Color();let n=0;
   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
     const x=FARM.x-half+pw*(c+.5),z=FARM.z-half+pd*(r+.5);
@@ -387,7 +405,7 @@ const FARM={x:-310,z:310,side:447};
   const lg=new THREE.BufferGeometry();
   lg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
   scene.add(new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:'#fff2b8'})));
-  label('300亩农庄 · 447×447米',FARM.x,34,FARM.z,2.6);
+  label('300亩农庄',FARM.x,34,FARM.z,1.7).userData.mapOnly=true;
 }
 // farm courtyard: house 14×10m, yard, sheep pen
 const COURT={x:-118,z:128};
@@ -403,12 +421,32 @@ const flock=[];
   person(COURT.x+3,COURT.z+10,'#5e8f6e','#8a5a3a',1,1);
   horse(COURT.x+16,COURT.z+12);
   for(let i=0;i<14;i++){
-    const x=COURT.x-26+rand()*20,z=COURT.z+16+rand()*14;
-    const sheep=new THREE.Mesh(new THREE.SphereGeometry(.55,10,8),mat('#f4efe2'));
-    const group=new THREE.Group();group.position.set(x,0,z);scene.add(group);
-    sheep.scale.set(1.25,.85,.9);sheep.position.set(0,.62,0);group.add(sheep);
-    const hd=new THREE.Mesh(new THREE.SphereGeometry(.24,8,8),mat('#5a4a3a'));
-    hd.position.set(.72,.72,0);group.add(hd);
+    const x=COURT.x-26+(i%5)*4+rand()*1.5,z=COURT.z+18+Math.floor(i/5)*4+rand()*2;
+    const group=new THREE.Group();group.position.set(x,footY(x,z),z);scene.add(group);
+    const wool=i%3?'#fff5da':'#f8e5c5';
+    function puff(color,x,y,z,w,h,d){
+      const m=new THREE.Mesh(geometry(THREE.SphereGeometry,1,10,8),mat(color));
+      m.position.set(x,y,z);m.scale.set(w,h,d);group.add(m);return m;
+    }
+    puff(wool,0,.62,0,.67,.48,.47);
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      puff('#805539',sx*.32,.18,sz*.22,.09,.19,.09);
+      puff(wool,sx*.23,.72,sz*.22,.35,.4,.3);
+    }
+    puff('#89573e',.62,.79,0,.31,.32,.34);
+    puff(wool,.6,1.05,0,.3,.15,.34);
+    puff(wool,-.61,.81,0,.18,.18,.17);
+    for(const sz of [-1,1]){
+      puff('#47332d',.882,.82,sz*.14,.037,.056,.04);
+      puff('#bb7959',.565,.88,sz*.37,.095,.1,.19).rotation.x=sz*.45;
+      puff('#e89978',.853,.736,sz*.185,.027,.039,.057);
+    }
+    puff('#4c3024',.93,.72,0,.039,.034,.061);
+    if(i===0){
+      group.scale.setScalar(.82);
+      puff('#c84e39',.45,.6,0,.145,.12,.365);
+      puff('#ffbe42',.65,.455,0,.093,.096,.085);
+    }
     flock.push({group,x,phase:i*2.4});
   }
 }
@@ -839,6 +877,23 @@ function templatePerson(x,z,coat,trim,ry=0,style=0,scale=.6){
   templateTree(COURT.x-16,COURT.z+14,1.7,true);
   templateTree(COURT.x+18,COURT.z-8,1.6);
   templateStall(COURT.x+14,COURT.z+16,-.6,'#d96f52','#f7e8c0');
+  for(const [x,z,s,pink] of [[-114,147,1.18,true],[-130,144,1,false],[-146,162,1.2,true],[-103,173,1.5,false],[-137,175,1,true]]){
+    templateTree(x,z,s,pink).position.y=footY(x,z);
+  }
+  // Small meadow clusters around the gate leave the house footprint clear.
+  for(const [x,z] of [[-125,158],[-119,156],[-126,151],[-118,152],[-122,149],[-129,155],[-120,159]]){
+    for(let i=0;i<16;i++){
+      const px=x+Math.sin(i*5.4)*i*.093,pz=z+Math.cos(i*5.4)*i*.069;
+      const y=footY(px,pz),h=.16+.075*Math.sin(i*4);
+      for(const side of [-1,1]){
+        const leaf=mesh(geometry(THREE.ConeGeometry,.075,h*1.5,4),mat(i%3?'#679b46':'#99be52'),px+side*.05,y+h*.41,pz);
+        leaf.rotation.z=-side*.46;
+      }
+      if(i%2)continue;
+      const bloom=mesh(geometry(THREE.IcosahedronGeometry,.082,0),mat(['#fff4ca','#feb23e','#ff9388'][i%3]),px,y+h,pz);
+      bloom.scale.y=.68;
+    }
+  }
   for(const [vx,vz] of [[8,52],[106,50],[-97,44],[34,84],[72,42]]){
     templateHouse(vx*4.2,vz*4.2,rand()*6.28,'#5f8266',1.35);
     templateTree(vx*4.2+16,vz*4.2+8,1.6,vx>50);
@@ -859,26 +914,30 @@ if(saved&&saved.coins!=null)G={...G,...saved};
 const eduNames=['未入学','小学','初中','高中','大学'];
 const eduCost=[0,200,500,1000,2500];
 const eduRate=[1,1.2,1.5,1.9,2.5];
+let currentView=host.travel?'farm':'market';
 function save(){host.save(SAVE_KEY,G);}
 function toast(msg){host.toast(msg);}
 function renderStats(){
-  const actions=drawing?['undo','cancel','finish']:['job','study','rest'];
+  const actions=drawing?['undo','cancel','finish']:host.travel&&currentView!=='market'?['rest']:['job','study','rest'];
   if(!drawing){
     if(G.land)actions.push('home',G.crops?'harvest':'plant');
-    else actions.push('draw');
+    else{
+      actions.push('draw');
+      if(host.travel&&currentView==='farm')actions.push('starter');
+    }
     if(G.land?.pts)actions.push('zone-plant','zone-stock',G.house?'sellhouse':'zone-house');
     if(G.inventory)actions.push('sell');
   }
   host.stats(actions,[
     '安币 '+G.coins+' · 体力 '+G.energy+'/100',
     '学历 '+eduNames[G.education]+'（工钱×'+eduRate[G.education]+'）',
-    G.land?'土地 '+G.land.mu+'亩 · 作物 '+G.crops+' · 库存 '+G.inventory:'还没有土地，去圈一块吧',
+    G.land?'土地 '+G.land.mu+'亩 · 作物 '+G.crops+' · 库存 '+G.inventory:host.travel&&currentView==='farm'?'羊圈旁 · 1.18亩宅地待售':'还没有土地，去圈一块吧',
     '系统总账 '+G.treasury,
   ],drawing);
 }
 const player=templatePerson(0,MARKET.z+3,'#d96f4e','#7a4a6b',.55,0,.62);
 player.position.y=footY(player.position.x,player.position.z);
-const playerLabel=label('安和里村民',0,3.4,MARKET.z+3,.5);
+const playerLabel=label('我',0,2.2,MARKET.z+3,.5);
 const residence=templateHouse(0,0,0);
 residence.userData.placeable=true;
 let placementChanged=true;
@@ -886,7 +945,7 @@ function placeHouse(){
   residence.visible=!!G.house;
   if(G.house){
     const {x,z,ry=0}=G.house;
-    residence.position.set(x,heightAt(x,z),z);residence.rotation.y=ry;
+    residence.position.set(x,footY(x,z),z);residence.rotation.y=ry;
   }
   placementChanged=true;
 }
@@ -900,7 +959,7 @@ for(const [sx,sz,text] of [[430,MARKET.z+14,'畹町 · 待开放'],[-430,MARKET.
 const updateWorld=packWorld(scene,new Set([player,hero,...streetLife.map(c=>c.g),...flock.map(s=>s.group)]));
 materials.clear();geometries.clear();
 // A single soft contact layer grounds the crowd without a shadow pass per part.
-const feet=[player,hero,...streetLife.map(c=>c.g)];
+const feet=[player,hero,...streetLife.map(c=>c.g),...flock.map(s=>s.group)];
 const contactTexture=canvasTexture(g=>{
   const fade=g.createRadialGradient(32,32,0,32,32,32);
   fade.addColorStop(0,'rgba(63,36,22,.55)');fade.addColorStop(1,'rgba(63,36,22,0)');
@@ -926,7 +985,7 @@ const raycaster=new THREE.Raycaster();
 let downAt=0,downX=0,downY=0;
 canvas.addEventListener('pointerdown',e=>{downAt=e.isPrimary?host.now():-Infinity;downX=e.clientX;downY=e.clientY;});
 canvas.addEventListener('pointerup',e=>{
-  if(!e.isPrimary||host.now()-downAt>260||Math.hypot(e.clientX-downX,e.clientY-downY)>9)return;
+  if(!e.isPrimary||host.now()-downAt>650||Math.hypot(e.clientX-downX,e.clientY-downY)>13)return;
   const ndc=new THREE.Vector2((e.clientX/viewport.width)*2-1,-(e.clientY/viewport.height)*2+1);
   raycaster.setFromCamera(ndc,camera);
   const [hit]=raycaster.intersectObjects(walkSurfaces,false);
@@ -967,38 +1026,60 @@ function dashedRect(cx,cz,side,color='#fff2b8'){
   scene.add(line);return line;
 }
 if(G.land&&!G.land.pts)dashedRect(G.land.x,G.land.z,G.land.side);
-let cropMesh=null,mature=false;
+let cropMesh=null,cropStage=-1;
+function growthStage(){return Date.now()>=G.readyAt?2:Date.now()>=G.readyAt-24000?1:0;}
 function drawCrops(){
   if(cropMesh){
     cropMesh.removeFromParent();cropMesh.dispose();cropMesh.geometry.dispose();cropMesh.material.dispose();
     cropMesh=null;
   }
   if(!G.land||!G.crops)return;
-  mature=Date.now()>=G.readyAt;
-  cropMesh=new THREE.InstancedMesh(new THREE.ConeGeometry(2.6,mature?7:4.4,7),
-    new THREE.MeshStandardMaterial({color:mature?'#e3cf7a':'#7fb85a',roughness:.95}),Math.min(Math.ceil(G.crops),60));
-  const transform=new THREE.Matrix4();
-  for(let i=0;i<cropMesh.count;i++){
-    const x=G.land.x-G.land.side/2+14+(i%10)*(G.land.side-28)/9;
-    const z=G.land.z-G.land.side/2+14+Math.floor(i/10)*(G.land.side-28)/5;
-    cropMesh.setMatrixAt(i,transform.makeTranslation(x,heightAt(x,z)+(mature?3.5:2.2),z));
+  cropStage=growthStage();
+  const {land,house}=G;
+  const count=20,spacing=Math.min(1.35,(land.side-2)/count);
+  const green=['#86bd49','#568c32','#9da03d'][cropStage];
+  const size=[.46,.85,1.12][cropStage];
+  cropMesh=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),
+    new THREE.MeshStandardMaterial({roughness:.9,flatShading:true}),count*count*4);
+  const transform=new THREE.Matrix4(),scale=new THREE.Vector3(),tint=new THREE.Color();
+  cropMesh.count=0;
+  function blade(x,y,z,angle,w,h,color){
+    transform.makeRotationZ(angle).scale(scale.set(w,h,w)).setPosition(x,y,z);
+    cropMesh.setMatrixAt(cropMesh.count,transform);cropMesh.setColorAt(cropMesh.count++,tint.set(color));
+  }
+  for(let r=0;r<count;r++)for(let c=0;c<count;c++){
+    const x=land.x+(c-9.5)*spacing,z=land.z+(r-9.5)*spacing;
+    if(land.pts&&!pointInPolygon(x,z,land.pts))continue;
+    if(house&&Math.hypot(x-house.x,z-house.z)<7.4)continue;
+    const y=footY(x,z),s=size*(1+.12*Math.sin(c*43+r*25));
+    for(const side of [-1,0,1])blade(x+side*.23*s,y+.45*s,z,-side*.47,.115*s,.55*s,side?green:'#afcd54');
+    if(cropStage===2)blade(x+.13,y+s,z,-.65,.12,.34,(c+r)%2?'#f4bb31':'#ffdb63');
   }
   cropMesh.receiveShadow=true;scene.add(cropMesh);
 }
 function act(name){
   const now=Date.now();
   if(name==='home'&&G.land){
+    if(host.travel){visitLand();return;}
     moveTarget=null;
     rig.goalTarget.set(G.land.x,heightAt(G.land.x,G.land.z)+1,G.land.z);
     rig.goalDist=Math.max(65,G.land.side*1.8/Math.min(1,camera.aspect));rig.goalPitch=1.15;
     return;
+  }else if(name==='starter'){
+    if(G.land||drawing||!host.travel)return;
+    moveTarget=null;drawing=true;
+    drawPts=[{x:-134,z:150},{x:-106,z:150},{x:-106,z:178},{x:-134,z:178}];
+    rig.goalTarget.set(-120,.7,164);rig.goalYaw=0;rig.goalPitch=1.19;rig.goalDist=48/Math.min(1,camera.aspect);
+    redrawDraft();return;
   }else if(name==='draw'){
     if(G.land)return toast('已有土地');
     moveTarget=null;drawing=true;drawPts=[];redrawDraft();
     rig.goalDist=THREE.MathUtils.clamp(rig.goalDist,105,300);rig.goalPitch=1.15;
     return;
   }else if(name==='cancel'){
-    clearDraft();return;
+    clearDraft();
+    if(host.travel)focusPlayer();
+    return;
   }else if(name==='undo'){
     drawPts.pop();redrawDraft();return;
   }else if(name==='finish'){
@@ -1011,11 +1092,12 @@ function act(name){
     G.land={x:q.cx,z:q.cz,side:Math.round(Math.sqrt(q.area)),mu:q.mu,pts:drawPts,perimeter:q.perimeter,fenced:host.fenced()};
     drawLand();
     clearDraft();
-    toast('买下 '+q.mu+'亩（'+q.area+'㎡，周长'+q.perimeter+'米）花 '+q.total+'，离集市'+q.distMarket+'米，地价'+q.pricePerMu+'/亩，维护'+q.upkeep+'/天');
+    if(host.travel)visitLand();
+    toast('买下 '+q.mu+' 亩 · 支出 '+q.total+' 安币 · 维护 '+q.upkeep+'/天');
   }else if(name.startsWith('zone-')||name==='sellhouse'){
     if(name==='sellhouse'){
       if(!G.house)return toast('还没建房');
-      const v=houseValue();G.coins+=v;G.house=null;placeHouse();
+      const v=houseValue();G.coins+=v;G.house=null;placeHouse();drawCrops();
       toast('房子卖出 '+v+' 安币（造价'+HOUSE_BUILD_COST+'，位置决定售价）');
     }else{
       if(!G.land||!G.land.pts)return toast('先自由圈地买地');
@@ -1026,7 +1108,7 @@ function act(name){
         if(G.house)return toast('已经有房了，先卖房');
         if(G.coins<HOUSE_BUILD_COST)return toast('建房造价 '+HOUSE_BUILD_COST+' 安币（哪里都一样）');
         G.coins-=HOUSE_BUILD_COST;G.house={x:Math.round(px),z:Math.round(pz),ry:player.rotation.y};
-        placeHouse();
+        placeHouse();drawCrops();
         rig.goalYaw=player.rotation.y+.28;rig.goalPitch=.46;
         rig.goalDist=Math.max(25,19/camera.aspect);
         moveTarget=new THREE.Vector3(px+Math.sin(player.rotation.y)*7,0,pz+Math.cos(player.rotation.y)*7);
@@ -1044,7 +1126,7 @@ function act(name){
     if(G.coins<cost)return toast('种苗需要 '+cost+' 安币');
     if(G.energy<15)return toast('体力不够，先回家休息');
     G.coins-=cost;G.energy-=15;G.crops=G.land.mu;G.readyAt=now+45000;
-    drawCrops();toast('种下 '+G.crops+' 亩，约45秒成熟');
+    drawCrops();toast('种下 '+G.crops+' 亩水稻，45 秒后成熟');
   }else if(name==='harvest'){
     if(!G.crops)return toast('地里没作物');
     if(now<G.readyAt)return toast('还没熟，再等 '+Math.ceil((G.readyAt-now)/1000)+' 秒');
@@ -1138,10 +1220,6 @@ function redrawDraft(){
   }
 }
 function clearDraft(){drawing=false;drawPts=[];redrawDraft();}
-function plotSurface(x,z){
-  const inFields=Math.abs(x-FARM.x)<FARM.side/2&&Math.abs(z-FARM.z)<FARM.side/2;
-  return inFields?.7:footY(x,z);
-}
 function drawLand(){
   if(!G.land?.pts)return;
   const {pts,fenced=true}=G.land;
@@ -1151,15 +1229,24 @@ function drawLand(){
     const b=pts[(i+1)%pts.length],n=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/3);
     for(let j=0;j<n;j++){
       const x=a.x+(b.x-a.x)*j/n,z=a.z+(b.z-a.z)*j/n;
-      posts.push(new THREE.Vector3(x,heightAt(x,z)+1.3,z));
+      posts.push(new THREE.Vector3(x,footY(x,z)+1.3,z));
     }
   });
   scene.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(posts),new THREE.LineBasicMaterial({color:'#fff2b8'})));
   if(!fenced)return;
-  const bamboo=new THREE.InstancedMesh(new THREE.CylinderGeometry(.11,.14,1.55,6),mat('#ba9851'),posts.length);
+  const bamboo=new THREE.InstancedMesh(new THREE.CylinderGeometry(.09,.11,1.35,7),mat('#c1964e'),posts.length);
   const matrix=new THREE.Matrix4();
-  posts.forEach(({x,y,z},i)=>bamboo.setMatrixAt(i,matrix.makeTranslation(x,y-.52,z)));
-  scene.add(bamboo);
+  const rails=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.115,.11),mat('#be8c45'),posts.length*2);
+  rails.count=0;
+  posts.forEach(({x,y,z},i)=>{
+    bamboo.setMatrixAt(i,matrix.makeTranslation(x,y-.63,z));
+    const next=posts[(i+1)%posts.length];
+    if(i===Math.floor(posts.length*.625))return;
+    const dx=next.x-x,dz=next.z-z;
+    matrix.makeRotationY(-Math.atan2(dz,dx)).scale(new THREE.Vector3(Math.hypot(dx,dz),1,1));
+    for(const offset of [.27,.8])rails.setMatrixAt(rails.count++,matrix.setPosition(x+dx/2,(y+next.y)/2-offset,z+dz/2));
+  });
+  scene.add(bamboo,rails);
 }
 function drawZones(){
   if(!G.zones.length)return;
@@ -1168,7 +1255,7 @@ function drawZones(){
     new THREE.MeshBasicMaterial({transparent:true,opacity:.45,depthWrite:false}),G.zones.length);
   const matrix=new THREE.Matrix4(),color=new THREE.Color();
   G.zones.forEach(({kind,x,z},i)=>{
-    zoneMesh.setMatrixAt(i,matrix.makeTranslation(x,plotSurface(x,z)+.04,z));
+    zoneMesh.setMatrixAt(i,matrix.makeTranslation(x,footY(x,z)+.04,z));
     zoneMesh.setColorAt(i,color.set(kind==='种植区'?'#7fb85a':'#e3b84a'));
   });
   scene.add(zoneMesh);
@@ -1178,7 +1265,7 @@ function drawPolygonFill(pts,color,opacity=.22){
   const geo=new THREE.ShapeGeometry(shape);geo.rotateX(-Math.PI/2);
   const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false}));
   const positions=geo.attributes.position;
-  for(let i=0;i<positions.count;i++)positions.setY(i,plotSurface(positions.getX(i),positions.getZ(i))+.02);
+  for(let i=0;i<positions.count;i++)positions.setY(i,footY(positions.getX(i),positions.getZ(i))+.02);
   scene.add(m);return m;
 }
 G.zones=G.zones||[];G.house=G.house||null;G.lastUpkeep=G.lastUpkeep||Date.now();
@@ -1207,19 +1294,59 @@ const views={
   farm:{target:[-300,2,300],dist:640,yaw:.55,pitch:.92},
   overview:{target:[0,0,40],dist:1950,yaw:0,pitch:1.16},
 };
-let currentView='market';
+function focusPlayer(){
+  const {x,z}=player.position;
+  moveTarget=null;
+  rig.goalTarget.set(x,footY(x,z)+1.05,z);rig.goalDist=15;rig.goalPitch=.34;
+}
+function arrive(x,z,yaw){
+  player.position.set(x,footY(x,z),z);player.rotation.y=yaw;
+  focusPlayer();rig.goalYaw=yaw;
+  // Travel buttons move the avatar as well as the viewpoint, including on rejoin.
+  rig.target.copy(rig.goalTarget);rig.dist=rig.goalDist;rig.pitch=rig.goalPitch;rig.yaw=yaw;
+}
+function visitLand(){
+  const land=G.land;
+  let {x,z}=land;
+  if(G.house){
+    const {x:hx,z:hz,ry=0}=G.house;
+    x=hx+Math.sin(ry)*7;z=hz+Math.cos(ry)*7;
+  }
+  // The average of a concave polygon's vertices can be outside the land.
+  if(land.pts&&!pointInPolygon(x,z,land.pts)){
+    const pts=land.pts;
+    const depths=[...new Set(pts.map(p=>p.z))].sort((a,b)=>a-b);
+    for(let i=1;i<depths.length;i++){
+      const scan=(depths[i-1]+depths[i])/2,edges=[];
+      pts.forEach((a,j)=>{
+        const b=pts[(j+1)%pts.length];
+        if((a.z>scan)!==(b.z>scan))edges.push(a.x+(scan-a.z)*(b.x-a.x)/(b.z-a.z));
+      });
+      edges.sort((a,b)=>a-b);
+      if(edges.length>=2){x=(edges[0]+edges[1])/2;z=scan;break;}
+    }
+  }
+  currentView='home';host.select('home');arrive(x,z,G.house?.ry||0);
+  rig.goalDist=G.house?28:20;rig.goalPitch=.52;renderStats();
+}
 function goView(name){
   const v=views[name];if(!v)return;
   moveTarget=null;
   currentView=name;
-  rig.goalTarget.set(...v.target);rig.goalDist=viewDistance(name);rig.goalYaw=v.yaw;rig.goalPitch=v.pitch;
+  if(host.travel&&!drawing&&name==='farm')arrive(GATE.x,GATE.z,.36);
+  else if(host.travel&&!drawing&&name==='market')arrive(0,MARKET.z+3,v.yaw);
+  else{
+    rig.goalTarget.set(...v.target);rig.goalDist=viewDistance(name);rig.goalYaw=v.yaw;rig.goalPitch=v.pitch;
+  }
   host.select(name);
+  if(host.travel)renderStats();
 }
 
 let dragging=false,lastX=0,lastY=0,pinchDist=0;
 canvas.addEventListener('pointerdown',e=>{dragging=e.isPrimary;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);});
 canvas.addEventListener('pointermove',e=>{
   if(!dragging)return;
+  if(lastX===downX&&lastY===downY&&Math.hypot(e.clientX-downX,e.clientY-downY)<=13)return;
   rig.goalYaw-=(e.clientX-lastX)*.005;
   rig.goalPitch=THREE.MathUtils.clamp(rig.goalPitch+(e.clientY-lastY)*.004,.18,1.25);
   lastX=e.clientX;lastY=e.clientY;
@@ -1280,7 +1407,7 @@ let viewport;
 function resize(){
   viewport=host.viewport();
   const {width:w,height:h,dpr}=viewport;
-  const resetView=rig.goalDist===viewDistance(currentView);
+  const resetView=!!views[currentView]&&rig.goalDist===viewDistance(currentView);
   renderer.setSize(w,h,false);
   renderer.setPixelRatio(Math.min(dpr||1,w<700?1.25:1.5));
   camera.aspect=w/h;
@@ -1289,12 +1416,45 @@ function resize(){
   camera.updateProjectionMatrix();
 }
 host.onResize(resize);resize();
+if(host.travel){
+  if(G.land)visitLand();else goView('farm');
+}
 
 drawMinimap();
 let lastDistance=0,previous=host.now(),elapsed=0;
+function walk(dt,t){
+  const stick=host.stick;
+  const pos=player.position;
+  let dx,dz;
+  if(stick?.held&&!drawing){
+    // Project the stick onto the camera's horizontal right and back axes.
+    moveTarget=null;
+    const c=Math.cos(rig.yaw),s=Math.sin(rig.yaw);
+    dx=(c*stick.x+s*stick.y)*dt*8;
+    dz=(c*stick.y-s*stick.x)*dt*8;
+  }else if(moveTarget){
+    dx=moveTarget.x-pos.x;dz=moveTarget.z-pos.z;
+    const distance=Math.hypot(dx,dz);
+    if(distance<.06){moveTarget=null;return;}
+    const stride=Math.min(1,THREE.MathUtils.clamp(distance*2,6,34)*dt/distance);
+    dx*=stride;dz*=stride;
+  }else return;
+  dx=THREE.MathUtils.clamp(pos.x+dx,-960,960)-pos.x;
+  dz=THREE.MathUtils.clamp(pos.z+dz,-710,710)-pos.z;
+  if(!dx&&!dz)return;
+  pos.x+=dx;pos.z+=dz;
+  player.rotation.y=Math.atan2(dx,dz);
+  const ground=footY(pos.x,pos.z);
+  pos.y=ground+Math.abs(Math.sin(t*9))*.085;
+  // Track displacement immediately so a quick lateral run stays in frame.
+  rig.target.x+=dx;rig.target.z+=dz;
+  rig.goalTarget.set(pos.x,ground+1.1,pos.z);
+  if(rig.goalDist>90){rig.goalDist=stick?.held?19:42;rig.goalPitch=.52;}
+}
 function frame(){
   const now=host.now(),dt=Math.min((now-previous)/1000,.12),t=elapsed+=dt;
   previous=now;
+  walk(dt,t);
   const k=1-Math.exp(-dt*4.2);
   rig.target.lerp(rig.goalTarget,k);
   rig.dist+=(rig.goalDist-rig.dist)*k;
@@ -1336,22 +1496,19 @@ function frame(){
       c.g.position.y=Math.abs(Math.sin(t*2.2+c.phase))*.02;
     }
   }
-  for(const {group,x,phase} of flock){
-    group.position.x=x+Math.sin(t*.45+phase)*.65;
-    group.rotation.y=Math.sin(t*.63+phase)*.5;
-  }
-  if(moveTarget){
-    const dx=moveTarget.x-player.position.x,dz=moveTarget.z-player.position.z;
-    const dist=Math.hypot(dx,dz);
-    if(dist<.08)moveTarget=null;
-    else{
-      const speed=34*dt;
-      player.position.x+=dx/dist*Math.min(speed,dist);
-      player.position.z+=dz/dist*Math.min(speed,dist);
-      player.rotation.y=Math.atan2(dx,dz);
-      player.position.y=footY(player.position.x,player.position.z)+Math.abs(Math.sin(t*7))*.09;
-      rig.goalTarget.set(player.position.x,2,player.position.z);
-      if(rig.goalDist>90)rig.goalDist=42;
+  for(const sheep of flock){
+    const {group,x,phase}=sheep;
+    if(host.travel&&sheep===flock[0]){
+      const p=group.position;
+      if(!sheep.started){p.set(GATE.x-2.1,.7,GATE.z-.4);sheep.started=true;}
+      const near=Math.hypot(player.position.x-GATE.x,player.position.z-GATE.z)<42;
+      const dx=(near?player.position.x:GATE.x)-p.x,dz=(near?player.position.z:GATE.z)-p.z;
+      const distance=Math.hypot(dx,dz),step=Math.min(dt*5,Math.max(0,distance-1.65));
+      if(distance>.05){p.x+=dx*step/distance;p.z+=dz*step/distance;group.rotation.y=Math.atan2(-dz,dx);}
+      p.y=footY(p.x,p.z)+Math.abs(Math.sin(t*(step>0?10:2)))*(step>0?.16:.03);
+    }else{
+      group.position.x=x+Math.sin(t*.45+phase)*.65;
+      group.rotation.y=Math.sin(t*.63+phase)*.5;
     }
   }
   hero.position.y=heightAt(hero.position.x,hero.position.z)+Math.sin(t*2)*.02;
@@ -1359,10 +1516,19 @@ function frame(){
     lastDistance=Math.round(rig.dist);
     host.distance('镜头距离 '+lastDistance+' 米');
   }
-  playerLabel.position.copy(player.position);playerLabel.position.y+=3.4;
-  if(cropMesh&&!mature&&Date.now()>=G.readyAt)drawCrops();
+  playerLabel.position.copy(player.position);playerLabel.position.y+=1.92;
+  if(cropMesh&&growthStage()!==cropStage)drawCrops();
+  if(G.crops)host.countdown?.(Math.ceil((G.readyAt-Date.now())/1000));
   for(const {sp,scale} of labels){
     const d=camera.position.distanceTo(sp.position);
+    if(sp.userData.mapOnly&&(drawing||rig.dist<350)){sp.visible=false;continue;}
+    if(sp===playerLabel){
+      const h=30*d*2/(camera.projectionMatrix.elements[5]*viewport.height);
+      sp.scale.set(h*512/96,h,1);
+      sp.position.y+=h*.6/Math.max(.35,cp);
+      sp.visible=!drawing&&d<110;
+      continue;
+    }
     if(sp.userData.direction){
       const width=132*d*2/(camera.projectionMatrix.elements[5]*viewport.height);
       sp.scale.set(width,width*96/512,1);

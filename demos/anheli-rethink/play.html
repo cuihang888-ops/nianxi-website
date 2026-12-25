@@ -17560,6 +17560,78 @@
       return new _IcosahedronGeometry(data.radius, data.detail);
     }
   };
+  var OctahedronGeometry = class _OctahedronGeometry extends PolyhedronGeometry {
+    /**
+     * Constructs a new octahedron geometry.
+     *
+     * @param {number} [radius=1] - Radius of the octahedron.
+     * @param {number} [detail=0] - Setting this to a value greater than `0` adds vertices making it no longer a octahedron.
+     */
+    constructor(radius = 1, detail = 0) {
+      const vertices = [
+        1,
+        0,
+        0,
+        -1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        -1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        -1
+      ];
+      const indices = [
+        0,
+        2,
+        4,
+        0,
+        4,
+        3,
+        0,
+        3,
+        5,
+        0,
+        5,
+        2,
+        1,
+        2,
+        5,
+        1,
+        5,
+        3,
+        1,
+        3,
+        4,
+        1,
+        4,
+        2
+      ];
+      super(vertices, indices, radius, detail);
+      this.type = "OctahedronGeometry";
+      this.parameters = {
+        radius,
+        detail
+      };
+    }
+    /**
+     * Factory method for creating an instance of this class from the given
+     * JSON object.
+     *
+     * @param {Object} data - A JSON object representing the serialized geometry.
+     * @return {OctahedronGeometry} A new instance.
+     */
+    static fromJSON(data) {
+      return new _OctahedronGeometry(data.radius, data.detail);
+    }
+  };
   var PlaneGeometry = class _PlaneGeometry extends BufferGeometry {
     /**
      * Constructs a new plane geometry.
@@ -33341,7 +33413,10 @@ void main() {
   ribbon([[300, -55], [430, 140], [520, 330]], 9, "#c9b48c", 0.55);
   label("\u745E\u4E3D\u5927\u9053", -330, 20, -95, 1.7);
   var MARKET = { x: 0, z: -60 };
+  var FARM = { x: -310, z: 310, side: 447 };
+  var GATE = { x: -122, z: 155 };
   function footY(x, z) {
+    if (Math.abs(x - FARM.x) < FARM.side / 2 && Math.abs(z - FARM.z) < FARM.side / 2) return 0.7;
     const road = MARKET.z + (x < 0 ? -x * 0.016 : x * 0.024);
     return Math.abs(x) < 460 && Math.abs(z - road) < 7.5 ? 0.55 : heightAt(x, z);
   }
@@ -33509,14 +33584,35 @@ void main() {
     return g;
   }
   horse(16, -34);
-  var FARM = { x: -310, z: 310, side: 447 };
   {
     const half = FARM.side / 2;
     const plotColors = ["#a8c86a", "#8fbc5e", "#c9d977", "#7fb8a8", "#e3cf7a", "#9cc46e"];
     const cols = 9, rows = 9, pw = FARM.side / cols, pd = FARM.side / rows;
+    const meadow = canvasTexture((g, w, h) => {
+      let seed = 317;
+      const next = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+      g.fillStyle = "#f1fcde";
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 400; i++) {
+        const x = w * next(), y = h * next(), r = 3 + next() * 20;
+        g.fillStyle = i % 2 ? "rgba(78,145,54,.08)" : "rgba(255,242,165,.20)";
+        oval(g, x, y, r, r * 0.48, next() * 2);
+        g.fill();
+      }
+      for (let i = 0; i < 1400; i++) {
+        const x = w * next(), y = h * next();
+        g.strokeStyle = i % 2 ? "#d5e9bd" : "#ffffe8";
+        g.lineWidth = 1.7;
+        g.beginPath();
+        g.moveTo(x - 3, y - 2);
+        g.lineTo(x, y);
+        g.lineTo(x + 1, y - 4);
+        g.stroke();
+      }
+    }, 512, 512, 4, 4);
     const inst = new InstancedMesh(
       new BoxGeometry(1, 1, 1),
-      new MeshStandardMaterial({ roughness: 0.9 }),
+      new MeshStandardMaterial({ map: meadow, roughness: 0.9 }),
       cols * rows
     );
     const m4 = new Matrix4(), col = new Color();
@@ -33553,7 +33649,7 @@ void main() {
     const lg = new BufferGeometry();
     lg.setAttribute("position", new Float32BufferAttribute(pts, 3));
     scene.add(new LineSegments(lg, new LineBasicMaterial({ color: "#fff2b8" })));
-    label("300\u4EA9\u519C\u5E84 \xB7 447\xD7447\u7C73", FARM.x, 34, FARM.z, 2.6);
+    label("300\u4EA9\u519C\u5E84", FARM.x, 34, FARM.z, 1.7).userData.mapOnly = true;
   }
   var COURT = { x: -118, z: 128 };
   var flock = [];
@@ -33572,17 +33668,37 @@ void main() {
     person(COURT.x + 3, COURT.z + 10, "#5e8f6e", "#8a5a3a", 1, 1);
     horse(COURT.x + 16, COURT.z + 12);
     for (let i = 0; i < 14; i++) {
-      const x = COURT.x - 26 + rand() * 20, z = COURT.z + 16 + rand() * 14;
-      const sheep = new Mesh(new SphereGeometry(0.55, 10, 8), mat("#f4efe2"));
+      let puff = function(color, x2, y, z2, w, h, d) {
+        const m = new Mesh(geometry(SphereGeometry, 1, 10, 8), mat(color));
+        m.position.set(x2, y, z2);
+        m.scale.set(w, h, d);
+        group.add(m);
+        return m;
+      };
+      const x = COURT.x - 26 + i % 5 * 4 + rand() * 1.5, z = COURT.z + 18 + Math.floor(i / 5) * 4 + rand() * 2;
       const group = new Group();
-      group.position.set(x, 0, z);
+      group.position.set(x, footY(x, z), z);
       scene.add(group);
-      sheep.scale.set(1.25, 0.85, 0.9);
-      sheep.position.set(0, 0.62, 0);
-      group.add(sheep);
-      const hd = new Mesh(new SphereGeometry(0.24, 8, 8), mat("#5a4a3a"));
-      hd.position.set(0.72, 0.72, 0);
-      group.add(hd);
+      const wool = i % 3 ? "#fff5da" : "#f8e5c5";
+      puff(wool, 0, 0.62, 0, 0.67, 0.48, 0.47);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        puff("#805539", sx * 0.32, 0.18, sz * 0.22, 0.09, 0.19, 0.09);
+        puff(wool, sx * 0.23, 0.72, sz * 0.22, 0.35, 0.4, 0.3);
+      }
+      puff("#89573e", 0.62, 0.79, 0, 0.31, 0.32, 0.34);
+      puff(wool, 0.6, 1.05, 0, 0.3, 0.15, 0.34);
+      puff(wool, -0.61, 0.81, 0, 0.18, 0.18, 0.17);
+      for (const sz of [-1, 1]) {
+        puff("#47332d", 0.882, 0.82, sz * 0.14, 0.037, 0.056, 0.04);
+        puff("#bb7959", 0.565, 0.88, sz * 0.37, 0.095, 0.1, 0.19).rotation.x = sz * 0.45;
+        puff("#e89978", 0.853, 0.736, sz * 0.185, 0.027, 0.039, 0.057);
+      }
+      puff("#4c3024", 0.93, 0.72, 0, 0.039, 0.034, 0.061);
+      if (i === 0) {
+        group.scale.setScalar(0.82);
+        puff("#c84e39", 0.45, 0.6, 0, 0.145, 0.12, 0.365);
+        puff("#ffbe42", 0.65, 0.455, 0, 0.093, 0.096, 0.085);
+      }
       flock.push({ group, x, phase: i * 2.4 });
     }
   }
@@ -34119,6 +34235,22 @@ void main() {
     templateTree(COURT.x - 16, COURT.z + 14, 1.7, true);
     templateTree(COURT.x + 18, COURT.z - 8, 1.6);
     templateStall(COURT.x + 14, COURT.z + 16, -0.6, "#d96f52", "#f7e8c0");
+    for (const [x, z, s, pink] of [[-114, 147, 1.18, true], [-130, 144, 1, false], [-146, 162, 1.2, true], [-103, 173, 1.5, false], [-137, 175, 1, true]]) {
+      templateTree(x, z, s, pink).position.y = footY(x, z);
+    }
+    for (const [x, z] of [[-125, 158], [-119, 156], [-126, 151], [-118, 152], [-122, 149], [-129, 155], [-120, 159]]) {
+      for (let i = 0; i < 16; i++) {
+        const px2 = x + Math.sin(i * 5.4) * i * 0.093, pz2 = z + Math.cos(i * 5.4) * i * 0.069;
+        const y = footY(px2, pz2), h = 0.16 + 0.075 * Math.sin(i * 4);
+        for (const side of [-1, 1]) {
+          const leaf = mesh(geometry(ConeGeometry, 0.075, h * 1.5, 4), mat(i % 3 ? "#679b46" : "#99be52"), px2 + side * 0.05, y + h * 0.41, pz2);
+          leaf.rotation.z = -side * 0.46;
+        }
+        if (i % 2) continue;
+        const bloom = mesh(geometry(IcosahedronGeometry, 0.082, 0), mat(["#fff4ca", "#feb23e", "#ff9388"][i % 3]), px2, y + h, pz2);
+        bloom.scale.y = 0.68;
+      }
+    }
     for (const [vx, vz] of [[8, 52], [106, 50], [-97, 44], [34, 84], [72, 42]]) {
       templateHouse(vx * 4.2, vz * 4.2, rand() * 6.28, "#5f8266", 1.35);
       templateTree(vx * 4.2 + 16, vz * 4.2 + 8, 1.6, vx > 50);
@@ -34135,6 +34267,7 @@ void main() {
   var eduNames = ["\u672A\u5165\u5B66", "\u5C0F\u5B66", "\u521D\u4E2D", "\u9AD8\u4E2D", "\u5927\u5B66"];
   var eduCost = [0, 200, 500, 1e3, 2500];
   var eduRate = [1, 1.2, 1.5, 1.9, 2.5];
+  var currentView = host.travel ? "farm" : "market";
   function save() {
     host.save(SAVE_KEY, G);
   }
@@ -34142,23 +34275,26 @@ void main() {
     host.toast(msg);
   }
   function renderStats() {
-    const actions = drawing ? ["undo", "cancel", "finish"] : ["job", "study", "rest"];
+    const actions = drawing ? ["undo", "cancel", "finish"] : host.travel && currentView !== "market" ? ["rest"] : ["job", "study", "rest"];
     if (!drawing) {
       if (G.land) actions.push("home", G.crops ? "harvest" : "plant");
-      else actions.push("draw");
+      else {
+        actions.push("draw");
+        if (host.travel && currentView === "farm") actions.push("starter");
+      }
       if (G.land?.pts) actions.push("zone-plant", "zone-stock", G.house ? "sellhouse" : "zone-house");
       if (G.inventory) actions.push("sell");
     }
     host.stats(actions, [
       "\u5B89\u5E01 " + G.coins + " \xB7 \u4F53\u529B " + G.energy + "/100",
       "\u5B66\u5386 " + eduNames[G.education] + "\uFF08\u5DE5\u94B1\xD7" + eduRate[G.education] + "\uFF09",
-      G.land ? "\u571F\u5730 " + G.land.mu + "\u4EA9 \xB7 \u4F5C\u7269 " + G.crops + " \xB7 \u5E93\u5B58 " + G.inventory : "\u8FD8\u6CA1\u6709\u571F\u5730\uFF0C\u53BB\u5708\u4E00\u5757\u5427",
+      G.land ? "\u571F\u5730 " + G.land.mu + "\u4EA9 \xB7 \u4F5C\u7269 " + G.crops + " \xB7 \u5E93\u5B58 " + G.inventory : host.travel && currentView === "farm" ? "\u7F8A\u5708\u65C1 \xB7 1.18\u4EA9\u5B85\u5730\u5F85\u552E" : "\u8FD8\u6CA1\u6709\u571F\u5730\uFF0C\u53BB\u5708\u4E00\u5757\u5427",
       "\u7CFB\u7EDF\u603B\u8D26 " + G.treasury
     ], drawing);
   }
   var player = templatePerson(0, MARKET.z + 3, "#d96f4e", "#7a4a6b", 0.55, 0, 0.62);
   player.position.y = footY(player.position.x, player.position.z);
-  var playerLabel = label("\u5B89\u548C\u91CC\u6751\u6C11", 0, 3.4, MARKET.z + 3, 0.5);
+  var playerLabel = label("\u6211", 0, 2.2, MARKET.z + 3, 0.5);
   var residence = templateHouse(0, 0, 0);
   residence.userData.placeable = true;
   var placementChanged = true;
@@ -34166,7 +34302,7 @@ void main() {
     residence.visible = !!G.house;
     if (G.house) {
       const { x, z, ry = 0 } = G.house;
-      residence.position.set(x, heightAt(x, z), z);
+      residence.position.set(x, footY(x, z), z);
       residence.rotation.y = ry;
     }
     placementChanged = true;
@@ -34180,7 +34316,7 @@ void main() {
   var updateWorld = packWorld(scene, /* @__PURE__ */ new Set([player, hero, ...streetLife.map((c) => c.g), ...flock.map((s) => s.group)]));
   materials.clear();
   geometries.clear();
-  var feet = [player, hero, ...streetLife.map((c) => c.g)];
+  var feet = [player, hero, ...streetLife.map((c) => c.g), ...flock.map((s) => s.group)];
   var contactTexture = canvasTexture((g) => {
     const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     fade.addColorStop(0, "rgba(63,36,22,.55)");
@@ -34219,7 +34355,7 @@ void main() {
     downY = e.clientY;
   });
   canvas.addEventListener("pointerup", (e) => {
-    if (!e.isPrimary || host.now() - downAt > 260 || Math.hypot(e.clientX - downX, e.clientY - downY) > 9) return;
+    if (!e.isPrimary || host.now() - downAt > 650 || Math.hypot(e.clientX - downX, e.clientY - downY) > 13) return;
     const ndc = new Vector2(e.clientX / viewport.width * 2 - 1, -(e.clientY / viewport.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     const [hit] = raycaster.intersectObjects(walkSurfaces, false);
@@ -34264,7 +34400,10 @@ void main() {
   }
   if (G.land && !G.land.pts) dashedRect(G.land.x, G.land.z, G.land.side);
   var cropMesh = null;
-  var mature = false;
+  var cropStage = -1;
+  function growthStage() {
+    return Date.now() >= G.readyAt ? 2 : Date.now() >= G.readyAt - 24e3 ? 1 : 0;
+  }
   function drawCrops() {
     if (cropMesh) {
       cropMesh.removeFromParent();
@@ -34274,17 +34413,30 @@ void main() {
       cropMesh = null;
     }
     if (!G.land || !G.crops) return;
-    mature = Date.now() >= G.readyAt;
+    cropStage = growthStage();
+    const { land, house } = G;
+    const count = 20, spacing = Math.min(1.35, (land.side - 2) / count);
+    const green = ["#86bd49", "#568c32", "#9da03d"][cropStage];
+    const size = [0.46, 0.85, 1.12][cropStage];
     cropMesh = new InstancedMesh(
-      new ConeGeometry(2.6, mature ? 7 : 4.4, 7),
-      new MeshStandardMaterial({ color: mature ? "#e3cf7a" : "#7fb85a", roughness: 0.95 }),
-      Math.min(Math.ceil(G.crops), 60)
+      new OctahedronGeometry(1),
+      new MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
+      count * count * 4
     );
-    const transform = new Matrix4();
-    for (let i = 0; i < cropMesh.count; i++) {
-      const x = G.land.x - G.land.side / 2 + 14 + i % 10 * (G.land.side - 28) / 9;
-      const z = G.land.z - G.land.side / 2 + 14 + Math.floor(i / 10) * (G.land.side - 28) / 5;
-      cropMesh.setMatrixAt(i, transform.makeTranslation(x, heightAt(x, z) + (mature ? 3.5 : 2.2), z));
+    const transform = new Matrix4(), scale = new Vector3(), tint = new Color();
+    cropMesh.count = 0;
+    function blade(x, y, z, angle, w, h, color) {
+      transform.makeRotationZ(angle).scale(scale.set(w, h, w)).setPosition(x, y, z);
+      cropMesh.setMatrixAt(cropMesh.count, transform);
+      cropMesh.setColorAt(cropMesh.count++, tint.set(color));
+    }
+    for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) {
+      const x = land.x + (c - 9.5) * spacing, z = land.z + (r - 9.5) * spacing;
+      if (land.pts && !pointInPolygon(x, z, land.pts)) continue;
+      if (house && Math.hypot(x - house.x, z - house.z) < 7.4) continue;
+      const y = footY(x, z), s = size * (1 + 0.12 * Math.sin(c * 43 + r * 25));
+      for (const side of [-1, 0, 1]) blade(x + side * 0.23 * s, y + 0.45 * s, z, -side * 0.47, 0.115 * s, 0.55 * s, side ? green : "#afcd54");
+      if (cropStage === 2) blade(x + 0.13, y + s, z, -0.65, 0.12, 0.34, (c + r) % 2 ? "#f4bb31" : "#ffdb63");
     }
     cropMesh.receiveShadow = true;
     scene.add(cropMesh);
@@ -34292,10 +34444,25 @@ void main() {
   function act(name) {
     const now = Date.now();
     if (name === "home" && G.land) {
+      if (host.travel) {
+        visitLand();
+        return;
+      }
       moveTarget = null;
       rig.goalTarget.set(G.land.x, heightAt(G.land.x, G.land.z) + 1, G.land.z);
       rig.goalDist = Math.max(65, G.land.side * 1.8 / Math.min(1, camera.aspect));
       rig.goalPitch = 1.15;
+      return;
+    } else if (name === "starter") {
+      if (G.land || drawing || !host.travel) return;
+      moveTarget = null;
+      drawing = true;
+      drawPts = [{ x: -134, z: 150 }, { x: -106, z: 150 }, { x: -106, z: 178 }, { x: -134, z: 178 }];
+      rig.goalTarget.set(-120, 0.7, 164);
+      rig.goalYaw = 0;
+      rig.goalPitch = 1.19;
+      rig.goalDist = 48 / Math.min(1, camera.aspect);
+      redrawDraft();
       return;
     } else if (name === "draw") {
       if (G.land) return toast("\u5DF2\u6709\u571F\u5730");
@@ -34308,6 +34475,7 @@ void main() {
       return;
     } else if (name === "cancel") {
       clearDraft();
+      if (host.travel) focusPlayer();
       return;
     } else if (name === "undo") {
       drawPts.pop();
@@ -34324,7 +34492,8 @@ void main() {
       G.land = { x: q.cx, z: q.cz, side: Math.round(Math.sqrt(q.area)), mu: q.mu, pts: drawPts, perimeter: q.perimeter, fenced: host.fenced() };
       drawLand();
       clearDraft();
-      toast("\u4E70\u4E0B " + q.mu + "\u4EA9\uFF08" + q.area + "\u33A1\uFF0C\u5468\u957F" + q.perimeter + "\u7C73\uFF09\u82B1 " + q.total + "\uFF0C\u79BB\u96C6\u5E02" + q.distMarket + "\u7C73\uFF0C\u5730\u4EF7" + q.pricePerMu + "/\u4EA9\uFF0C\u7EF4\u62A4" + q.upkeep + "/\u5929");
+      if (host.travel) visitLand();
+      toast("\u4E70\u4E0B " + q.mu + " \u4EA9 \xB7 \u652F\u51FA " + q.total + " \u5B89\u5E01 \xB7 \u7EF4\u62A4 " + q.upkeep + "/\u5929");
     } else if (name.startsWith("zone-") || name === "sellhouse") {
       if (name === "sellhouse") {
         if (!G.house) return toast("\u8FD8\u6CA1\u5EFA\u623F");
@@ -34332,6 +34501,7 @@ void main() {
         G.coins += v;
         G.house = null;
         placeHouse();
+        drawCrops();
         toast("\u623F\u5B50\u5356\u51FA " + v + " \u5B89\u5E01\uFF08\u9020\u4EF7" + HOUSE_BUILD_COST + "\uFF0C\u4F4D\u7F6E\u51B3\u5B9A\u552E\u4EF7\uFF09");
       } else {
         if (!G.land || !G.land.pts) return toast("\u5148\u81EA\u7531\u5708\u5730\u4E70\u5730");
@@ -34344,6 +34514,7 @@ void main() {
           G.coins -= HOUSE_BUILD_COST;
           G.house = { x: Math.round(px2), z: Math.round(pz2), ry: player.rotation.y };
           placeHouse();
+          drawCrops();
           rig.goalYaw = player.rotation.y + 0.28;
           rig.goalPitch = 0.46;
           rig.goalDist = Math.max(25, 19 / camera.aspect);
@@ -34366,7 +34537,7 @@ void main() {
       G.crops = G.land.mu;
       G.readyAt = now + 45e3;
       drawCrops();
-      toast("\u79CD\u4E0B " + G.crops + " \u4EA9\uFF0C\u7EA645\u79D2\u6210\u719F");
+      toast("\u79CD\u4E0B " + G.crops + " \u4EA9\u6C34\u7A3B\uFF0C45 \u79D2\u540E\u6210\u719F");
     } else if (name === "harvest") {
       if (!G.crops) return toast("\u5730\u91CC\u6CA1\u4F5C\u7269");
       if (now < G.readyAt) return toast("\u8FD8\u6CA1\u719F\uFF0C\u518D\u7B49 " + Math.ceil((G.readyAt - now) / 1e3) + " \u79D2");
@@ -34502,10 +34673,6 @@ void main() {
     drawPts = [];
     redrawDraft();
   }
-  function plotSurface(x, z) {
-    const inFields = Math.abs(x - FARM.x) < FARM.side / 2 && Math.abs(z - FARM.z) < FARM.side / 2;
-    return inFields ? 0.7 : footY(x, z);
-  }
   function drawLand() {
     if (!G.land?.pts) return;
     const { pts, fenced = true } = G.land;
@@ -34515,15 +34682,24 @@ void main() {
       const b = pts[(i + 1) % pts.length], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 3);
       for (let j = 0; j < n; j++) {
         const x = a.x + (b.x - a.x) * j / n, z = a.z + (b.z - a.z) * j / n;
-        posts.push(new Vector3(x, heightAt(x, z) + 1.3, z));
+        posts.push(new Vector3(x, footY(x, z) + 1.3, z));
       }
     });
     scene.add(new LineLoop(new BufferGeometry().setFromPoints(posts), new LineBasicMaterial({ color: "#fff2b8" })));
     if (!fenced) return;
-    const bamboo = new InstancedMesh(new CylinderGeometry(0.11, 0.14, 1.55, 6), mat("#ba9851"), posts.length);
+    const bamboo = new InstancedMesh(new CylinderGeometry(0.09, 0.11, 1.35, 7), mat("#c1964e"), posts.length);
     const matrix = new Matrix4();
-    posts.forEach(({ x, y, z }, i) => bamboo.setMatrixAt(i, matrix.makeTranslation(x, y - 0.52, z)));
-    scene.add(bamboo);
+    const rails = new InstancedMesh(new BoxGeometry(1, 0.115, 0.11), mat("#be8c45"), posts.length * 2);
+    rails.count = 0;
+    posts.forEach(({ x, y, z }, i) => {
+      bamboo.setMatrixAt(i, matrix.makeTranslation(x, y - 0.63, z));
+      const next = posts[(i + 1) % posts.length];
+      if (i === Math.floor(posts.length * 0.625)) return;
+      const dx = next.x - x, dz = next.z - z;
+      matrix.makeRotationY(-Math.atan2(dz, dx)).scale(new Vector3(Math.hypot(dx, dz), 1, 1));
+      for (const offset of [0.27, 0.8]) rails.setMatrixAt(rails.count++, matrix.setPosition(x + dx / 2, (y + next.y) / 2 - offset, z + dz / 2));
+    });
+    scene.add(bamboo, rails);
   }
   function drawZones() {
     if (!G.zones.length) return;
@@ -34535,7 +34711,7 @@ void main() {
     );
     const matrix = new Matrix4(), color = new Color();
     G.zones.forEach(({ kind, x, z }, i) => {
-      zoneMesh.setMatrixAt(i, matrix.makeTranslation(x, plotSurface(x, z) + 0.04, z));
+      zoneMesh.setMatrixAt(i, matrix.makeTranslation(x, footY(x, z) + 0.04, z));
       zoneMesh.setColorAt(i, color.set(kind === "\u79CD\u690D\u533A" ? "#7fb85a" : "#e3b84a"));
     });
     scene.add(zoneMesh);
@@ -34546,7 +34722,7 @@ void main() {
     geo.rotateX(-Math.PI / 2);
     const m = new Mesh(geo, new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
     const positions = geo.attributes.position;
-    for (let i = 0; i < positions.count; i++) positions.setY(i, plotSurface(positions.getX(i), positions.getZ(i)) + 0.02);
+    for (let i = 0; i < positions.count; i++) positions.setY(i, footY(positions.getX(i), positions.getZ(i)) + 0.02);
     scene.add(m);
     return m;
   }
@@ -34581,17 +34757,70 @@ void main() {
     farm: { target: [-300, 2, 300], dist: 640, yaw: 0.55, pitch: 0.92 },
     overview: { target: [0, 0, 40], dist: 1950, yaw: 0, pitch: 1.16 }
   };
-  var currentView = "market";
+  function focusPlayer() {
+    const { x, z } = player.position;
+    moveTarget = null;
+    rig.goalTarget.set(x, footY(x, z) + 1.05, z);
+    rig.goalDist = 15;
+    rig.goalPitch = 0.34;
+  }
+  function arrive(x, z, yaw) {
+    player.position.set(x, footY(x, z), z);
+    player.rotation.y = yaw;
+    focusPlayer();
+    rig.goalYaw = yaw;
+    rig.target.copy(rig.goalTarget);
+    rig.dist = rig.goalDist;
+    rig.pitch = rig.goalPitch;
+    rig.yaw = yaw;
+  }
+  function visitLand() {
+    const land = G.land;
+    let { x, z } = land;
+    if (G.house) {
+      const { x: hx, z: hz, ry = 0 } = G.house;
+      x = hx + Math.sin(ry) * 7;
+      z = hz + Math.cos(ry) * 7;
+    }
+    if (land.pts && !pointInPolygon(x, z, land.pts)) {
+      const pts = land.pts;
+      const depths = [...new Set(pts.map((p) => p.z))].sort((a, b) => a - b);
+      for (let i = 1; i < depths.length; i++) {
+        const scan = (depths[i - 1] + depths[i]) / 2, edges = [];
+        pts.forEach((a, j) => {
+          const b = pts[(j + 1) % pts.length];
+          if (a.z > scan !== b.z > scan) edges.push(a.x + (scan - a.z) * (b.x - a.x) / (b.z - a.z));
+        });
+        edges.sort((a, b) => a - b);
+        if (edges.length >= 2) {
+          x = (edges[0] + edges[1]) / 2;
+          z = scan;
+          break;
+        }
+      }
+    }
+    currentView = "home";
+    host.select("home");
+    arrive(x, z, G.house?.ry || 0);
+    rig.goalDist = G.house ? 28 : 20;
+    rig.goalPitch = 0.52;
+    renderStats();
+  }
   function goView(name) {
     const v = views[name];
     if (!v) return;
     moveTarget = null;
     currentView = name;
-    rig.goalTarget.set(...v.target);
-    rig.goalDist = viewDistance(name);
-    rig.goalYaw = v.yaw;
-    rig.goalPitch = v.pitch;
+    if (host.travel && !drawing && name === "farm") arrive(GATE.x, GATE.z, 0.36);
+    else if (host.travel && !drawing && name === "market") arrive(0, MARKET.z + 3, v.yaw);
+    else {
+      rig.goalTarget.set(...v.target);
+      rig.goalDist = viewDistance(name);
+      rig.goalYaw = v.yaw;
+      rig.goalPitch = v.pitch;
+    }
     host.select(name);
+    if (host.travel) renderStats();
   }
   var dragging = false;
   var lastX = 0;
@@ -34605,6 +34834,7 @@ void main() {
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!dragging) return;
+    if (lastX === downX && lastY === downY && Math.hypot(e.clientX - downX, e.clientY - downY) <= 13) return;
     rig.goalYaw -= (e.clientX - lastX) * 5e-3;
     rig.goalPitch = MathUtils.clamp(rig.goalPitch + (e.clientY - lastY) * 4e-3, 0.18, 1.25);
     lastX = e.clientX;
@@ -34678,7 +34908,7 @@ void main() {
   function resize() {
     viewport = host.viewport();
     const { width: w, height: h, dpr } = viewport;
-    const resetView = rig.goalDist === viewDistance(currentView);
+    const resetView = !!views[currentView] && rig.goalDist === viewDistance(currentView);
     renderer.setSize(w, h, false);
     renderer.setPixelRatio(Math.min(dpr || 1, w < 700 ? 1.25 : 1.5));
     camera.aspect = w / h;
@@ -34688,13 +34918,55 @@ void main() {
   }
   host.onResize(resize);
   resize();
+  if (host.travel) {
+    if (G.land) visitLand();
+    else goView("farm");
+  }
   drawMinimap();
   var lastDistance = 0;
   var previous = host.now();
   var elapsed = 0;
+  function walk(dt, t) {
+    const stick = host.stick;
+    const pos = player.position;
+    let dx, dz;
+    if (stick?.held && !drawing) {
+      moveTarget = null;
+      const c = Math.cos(rig.yaw), s = Math.sin(rig.yaw);
+      dx = (c * stick.x + s * stick.y) * dt * 8;
+      dz = (c * stick.y - s * stick.x) * dt * 8;
+    } else if (moveTarget) {
+      dx = moveTarget.x - pos.x;
+      dz = moveTarget.z - pos.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < 0.06) {
+        moveTarget = null;
+        return;
+      }
+      const stride = Math.min(1, MathUtils.clamp(distance * 2, 6, 34) * dt / distance);
+      dx *= stride;
+      dz *= stride;
+    } else return;
+    dx = MathUtils.clamp(pos.x + dx, -960, 960) - pos.x;
+    dz = MathUtils.clamp(pos.z + dz, -710, 710) - pos.z;
+    if (!dx && !dz) return;
+    pos.x += dx;
+    pos.z += dz;
+    player.rotation.y = Math.atan2(dx, dz);
+    const ground = footY(pos.x, pos.z);
+    pos.y = ground + Math.abs(Math.sin(t * 9)) * 0.085;
+    rig.target.x += dx;
+    rig.target.z += dz;
+    rig.goalTarget.set(pos.x, ground + 1.1, pos.z);
+    if (rig.goalDist > 90) {
+      rig.goalDist = stick?.held ? 19 : 42;
+      rig.goalPitch = 0.52;
+    }
+  }
   function frame() {
     const now = host.now(), dt = Math.min((now - previous) / 1e3, 0.12), t = elapsed += dt;
     previous = now;
+    walk(dt, t);
     const k = 1 - Math.exp(-dt * 4.2);
     rig.target.lerp(rig.goalTarget, k);
     rig.dist += (rig.goalDist - rig.dist) * k;
@@ -34738,22 +35010,26 @@ void main() {
         c.g.position.y = Math.abs(Math.sin(t * 2.2 + c.phase)) * 0.02;
       }
     }
-    for (const { group, x, phase } of flock) {
-      group.position.x = x + Math.sin(t * 0.45 + phase) * 0.65;
-      group.rotation.y = Math.sin(t * 0.63 + phase) * 0.5;
-    }
-    if (moveTarget) {
-      const dx = moveTarget.x - player.position.x, dz = moveTarget.z - player.position.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 0.08) moveTarget = null;
-      else {
-        const speed = 34 * dt;
-        player.position.x += dx / dist * Math.min(speed, dist);
-        player.position.z += dz / dist * Math.min(speed, dist);
-        player.rotation.y = Math.atan2(dx, dz);
-        player.position.y = footY(player.position.x, player.position.z) + Math.abs(Math.sin(t * 7)) * 0.09;
-        rig.goalTarget.set(player.position.x, 2, player.position.z);
-        if (rig.goalDist > 90) rig.goalDist = 42;
+    for (const sheep of flock) {
+      const { group, x, phase } = sheep;
+      if (host.travel && sheep === flock[0]) {
+        const p = group.position;
+        if (!sheep.started) {
+          p.set(GATE.x - 2.1, 0.7, GATE.z - 0.4);
+          sheep.started = true;
+        }
+        const near2 = Math.hypot(player.position.x - GATE.x, player.position.z - GATE.z) < 42;
+        const dx = (near2 ? player.position.x : GATE.x) - p.x, dz = (near2 ? player.position.z : GATE.z) - p.z;
+        const distance = Math.hypot(dx, dz), step = Math.min(dt * 5, Math.max(0, distance - 1.65));
+        if (distance > 0.05) {
+          p.x += dx * step / distance;
+          p.z += dz * step / distance;
+          group.rotation.y = Math.atan2(-dz, dx);
+        }
+        p.y = footY(p.x, p.z) + Math.abs(Math.sin(t * (step > 0 ? 10 : 2))) * (step > 0 ? 0.16 : 0.03);
+      } else {
+        group.position.x = x + Math.sin(t * 0.45 + phase) * 0.65;
+        group.rotation.y = Math.sin(t * 0.63 + phase) * 0.5;
       }
     }
     hero.position.y = heightAt(hero.position.x, hero.position.z) + Math.sin(t * 2) * 0.02;
@@ -34762,10 +35038,22 @@ void main() {
       host.distance("\u955C\u5934\u8DDD\u79BB " + lastDistance + " \u7C73");
     }
     playerLabel.position.copy(player.position);
-    playerLabel.position.y += 3.4;
-    if (cropMesh && !mature && Date.now() >= G.readyAt) drawCrops();
+    playerLabel.position.y += 1.92;
+    if (cropMesh && growthStage() !== cropStage) drawCrops();
+    if (G.crops) host.countdown?.(Math.ceil((G.readyAt - Date.now()) / 1e3));
     for (const { sp: sp2, scale } of labels) {
       const d = camera.position.distanceTo(sp2.position);
+      if (sp2.userData.mapOnly && (drawing || rig.dist < 350)) {
+        sp2.visible = false;
+        continue;
+      }
+      if (sp2 === playerLabel) {
+        const h = 30 * d * 2 / (camera.projectionMatrix.elements[5] * viewport.height);
+        sp2.scale.set(h * 512 / 96, h, 1);
+        sp2.position.y += h * 0.6 / Math.max(0.35, cp);
+        sp2.visible = !drawing && d < 110;
+        continue;
+      }
       if (sp2.userData.direction) {
         const width = 132 * d * 2 / (camera.projectionMatrix.elements[5] * viewport.height);
         sp2.scale.set(width, width * 96 / 512, 1);

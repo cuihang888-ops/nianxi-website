@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import {rounded} from './canvas-paths.js';
 
-const names={draw:'自由圈地',undo:'撤销上点',cancel:'取消',finish:'确认买地',home:'我的地',
+const names={starter:'羊圈旁安家',draw:'自由圈地',undo:'撤销上点',cancel:'取消',finish:'确认买地',home:'回到地里',
   'zone-plant':'划种植区','zone-stock':'划养殖区','zone-house':'建房',sellhouse:'卖房',
   plant:'种地',harvest:'收获',sell:'集市卖货',job:'打工',study:'读书',rest:'回家休息'};
-const views={market:'集市',farm:'300亩农庄',overview:'整体地图'};
+const views={market:'去集市',farm:'去农庄',overview:'整体地图'};
 const ink='#274738',paper='rgba(255,252,239,.965)',green='#376c4c';
 
 export function makeHud(canvas,minimap){
@@ -12,6 +12,36 @@ export function makeHud(canvas,minimap){
   camera.position.z=1;
   const mat=new THREE.MeshBasicMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
   scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat));
+  // Move only the thumb mesh while dragging, not a full-screen canvas upload.
+  const thumb=new THREE.Mesh(new THREE.CircleGeometry(1,36),new THREE.MeshBasicMaterial({
+    color:'#fff9e3',transparent:true,depthTest:false,depthWrite:false,toneMapped:false,
+  }));
+  thumb.renderOrder=1;scene.add(thumb);
+  const stick={held:false,x:0,y:0};
+  let pad=null;
+  function steer(x,y){
+    stick.held=x!=null&&!!pad;
+    const dx=stick.held?x-pad.x:0,dy=stick.held?y-pad.y:0;
+    const length=Math.hypot(dx,dy);
+    const gain=length>4?Math.min(1,(length-4)/(pad.r*.64))/length:0;
+    stick.x=dx*gain;stick.y=dy*gain;
+    if(!pad)return;
+    const travel=pad.r*.59;
+    thumb.position.set(2*(pad.x+stick.x*travel)/width-1,1-2*(pad.y+stick.y*travel)/height,0);
+  }
+  function paintStick(base){
+    const r=width<345?38:49,x=20+r,y=base-16-r;
+    pad={x,y,r};thumb.visible=true;thumb.scale.set(.78*r/width,.78*r/height,1);
+    g.save();g.translate(x,y);
+    g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.fillStyle='rgba(28,65,49,.52)';g.fill();
+    g.lineWidth=2;g.strokeStyle='rgba(255,255,235,.86)';g.stroke();
+    g.lineCap='round';g.lineJoin='round';g.lineWidth=3;
+    for(let i=0;i<4;i++){
+      g.beginPath();g.moveTo(-5,10-r);g.lineTo(0,6-r);g.lineTo(5,10-r);g.stroke();g.rotate(Math.PI/2);
+    }
+    g.restore();
+    if(!stick.held)steer();
+  }
   let g,width,height,top,bottom,dirty=true,lines=[],active=[],drawing=false,fence=true;
   let selected='market',distance='',message='',timer,price='',canBuy=false,canUndo=false;
   let boxes=[],act,view,quote;
@@ -52,7 +82,7 @@ export function makeHud(canvas,minimap){
       ids.forEach((id,i)=>{
         const x=left+(w+gap)*i;
         const disabled=(id==='finish'&&!canBuy)||(id==='undo'&&!canUndo);
-        const main=id===selected||id==='draw'||id==='finish'||id==='zone-house';
+        const main=id===selected||id==='starter'||(id==='draw'&&!active.includes('starter'))||id==='finish'||id==='zone-house';
         block(x,y,w,43,disabled?'#e4e7dd':main?green:paper);
         text(labels[id],x+w/2,y+22,w-9,14,disabled?'#738076':main?'#ffffff':ink,main);
         boxes.push({id,x,y,w,h:43,disabled});
@@ -61,9 +91,10 @@ export function makeHud(canvas,minimap){
     }
     row(Object.keys(views),views);
     const actions=Object.keys(names).filter(id=>active.includes(id));
-    const cols=Math.min(width<345?3:4,actions.length);
+    const cols=Math.min(width<345||actions.length===5?3:4,actions.length);
     for(let i=Math.ceil(actions.length/cols)-1;i>=0;i--)row(actions.slice(i*cols,(i+1)*cols),names);
     if(drawing){
+      pad=null;thumb.visible=false;steer();
       const parts=wrap(price,span-20),h=parts.length*18+50;
       y-=h;block(left,y,span,h);
       parts.forEach((line,i)=>text(line,width/2,y+15+i*18,span-16,13));
@@ -75,16 +106,23 @@ export function makeHud(canvas,minimap){
       }
       text('竹篱笆 · 3 安币/米',width/2+14,cy,144,14,green,true);
       boxes.push({id:'fence',x:left,y:y+h-40,w:span,h:40});
-    }
+    }else paintStick(y);
     if(message){
-      const parts=wrap(message,span-24),h=parts.length*18+14;
+      const inset=pad&&pad.y-pad.r<top+205?pad.x+pad.r:0;
+      const parts=wrap(message,span-24-inset),h=parts.length*18+14;
       const ty=Math.min(top+Math.max(113,mh+34)+8,y-h-6);
-      block(left,ty,span,h,'rgba(30,63,46,.94)');
-      parts.forEach((line,i)=>text(line,width/2,ty+16+i*18,span-20,13,'#fffbed'));
+      block(left+inset,ty,span-inset,h,'rgba(30,63,46,.94)');
+      parts.forEach((line,i)=>text(line,(width+inset)/2,ty+16+i*18,span-20-inset,13,'#fffbed'));
     }
     dirty=false;mat.map.needsUpdate=true;
   }
   return {
+    stick,steer,
+    hitsStick(x,y){return pad&&!drawing&&Math.hypot(x-pad.x,y-pad.y)<=pad.r+10;},
+    countdown(s){
+      const title=s>0?`收获 ${s}秒`:'收获';
+      if(names.harvest!==title){names.harvest=title;dirty=true;}
+    },
     resize(size){
       ({width,height,top,bottom}=size);
       const ratio=Math.min(2,size.dpr,Math.sqrt(1800000/(width*height)));
@@ -119,6 +157,6 @@ export function makeHud(canvas,minimap){
       else if(views[id])view(id);
       else if(names[id])act(id);
     },
-    snapshot:()=>({boxes,lines,price,fence,selected}),
+    snapshot:()=>({boxes,lines,price,fence,selected,pad,stick}),
   };
 }

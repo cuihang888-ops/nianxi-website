@@ -41,11 +41,25 @@ function stop(error){
   wx.showModal({title:'安和里运行中断',content:'瑞丽试玩 · '+String(error.message||error).slice(0,120),showCancel:false});
 }
 function pointer(t){return {pointerId:t.identifier,isPrimary:true,clientX:t.clientX,clientY:t.clientY};}
-function cancel(){gesture=null;emit('pointercancel',{});emit('touchend',{});}
+let stickId=null;
+function cancel(){stickId=null;hud.steer();gesture=null;emit('pointercancel',{});emit('touchend',{});}
+function pointOf(t){return {identifier:t.identifier??0,clientX:t.clientX??t.pageX??t.x,clientY:t.clientY??t.pageY??t.y};}
 function touch(type,event){
   if(hidden||stopped)return;
-  const touches=event.touches||[],point=event.changedTouches?.[0]||touches[0];
   if(type==='cancel')return cancel();
+  const touches=Array.from(event.touches||[],pointOf);
+  const point=event.changedTouches?.length?pointOf(event.changedTouches[0]):touches[0];
+  if(type==='start'&&!gesture&&point&&hud.hitsStick(point.clientX,point.clientY))stickId=point.identifier;
+  if(stickId!==null){
+    const primary=touches.find(p=>p.identifier===stickId);
+    if(!primary){cancel();return;}
+    hud.steer(primary.clientX,primary.clientY);
+    // A second finger can turn the camera without becoming a tap or a pinch.
+    const other=touches.find(p=>p.identifier!==stickId);
+    if(other){emit(gesture?'pointermove':'pointerdown',pointer(other));gesture={turn:true};}
+    else if(gesture){emit('pointercancel',{});gesture=null;}
+    return;
+  }
   if(touches.length>1||gesture?.pinch){
     if(!gesture?.pinch){cancel();gesture={pinch:true};}
     if(touches.length===2)emit('touchmove',{touches});
@@ -61,7 +75,7 @@ function touch(type,event){
   }else if(gesture&&gesture.id===point.identifier){
     if(type==='move'){
       if(!gesture.button)emit('pointermove',pointer(point));
-      if(Math.hypot(x-gesture.x,y-gesture.y)>10)gesture.moved=true;
+      if(Math.hypot(x-gesture.x,y-gesture.y)>13)gesture.moved=true;
     }else{
       const {button,moved}=gesture;gesture=null;
       if(!button)emit(moved?'pointercancel':'pointerup',pointer(point));
@@ -81,7 +95,7 @@ function schedule(){
   else requestAnimationFrame(tick);
 }
 export const host={
-  ...hud,canvas,minimap,createCanvas,viewport,now:()=>Date.now(),onKey(){},
+  ...hud,travel:true,canvas,minimap,createCanvas,viewport,now:()=>Date.now(),onKey(){},
   onResize(fn){wx.onWindowResize?.(()=>{cancel();fn();});},
   load:storage.load,
   save(key,state){
