@@ -19510,14 +19510,14 @@
      * @param {Frustum} frustum - The target frustum.
      * @param {Vector4} [viewport] - The viewport within the shadow atlas.
      */
-    _updateMatrix(shadowCamera, shadowMatrix, frustum, viewport) {
+    _updateMatrix(shadowCamera, shadowMatrix, frustum, viewport2) {
       _projScreenMatrix.multiplyMatrices(shadowCamera.projectionMatrix, shadowCamera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(_projScreenMatrix, shadowCamera.coordinateSystem, shadowCamera.reversedDepth);
       const frameExtents = this._frameExtents;
-      const scaleX = viewport ? viewport.z / frameExtents.x : 1;
-      const scaleY = viewport ? viewport.w / frameExtents.y : 1;
-      const offsetX = viewport ? viewport.x / frameExtents.x : 0;
-      const offsetY = viewport ? viewport.y / frameExtents.y : 0;
+      const scaleX = viewport2 ? viewport2.z / frameExtents.x : 1;
+      const scaleY = viewport2 ? viewport2.w / frameExtents.y : 1;
+      const offsetX = viewport2 ? viewport2.x / frameExtents.x : 0;
+      const offsetY = viewport2 ? viewport2.y / frameExtents.y : 0;
       if (shadowCamera.coordinateSystem === WebGPUCoordinateSystem || shadowCamera.reversedDepth) {
         shadowMatrix.set(
           0.5 * scaleX,
@@ -26892,12 +26892,12 @@
               renderer2.setRenderTarget(shadow.map);
               renderer2.clear();
             }
-            const viewport = shadow.getViewport(face);
+            const viewport2 = shadow.getViewport(face);
             _viewport.set(
-              _viewportSize.x * viewport.x,
-              _viewportSize.y * viewport.y,
-              _viewportSize.x * viewport.z,
-              _viewportSize.y * viewport.w
+              _viewportSize.x * viewport2.x,
+              _viewportSize.y * viewport2.y,
+              _viewportSize.x * viewport2.z,
+              _viewportSize.y * viewport2.w
             );
             _state.viewport(_viewport);
           }
@@ -27678,10 +27678,10 @@
         currentScissor.copy(scissor2);
       }
     }
-    function viewport(viewport2) {
-      if (currentViewport.equals(viewport2) === false) {
-        gl.viewport(viewport2.x, viewport2.y, viewport2.z, viewport2.w);
-        currentViewport.copy(viewport2);
+    function viewport2(viewport3) {
+      if (currentViewport.equals(viewport3) === false) {
+        gl.viewport(viewport3.x, viewport3.y, viewport3.z, viewport3.w);
+        currentViewport.copy(viewport3);
       }
     }
     function updateUBOMapping(uniformsGroup, program) {
@@ -27818,7 +27818,7 @@
       compressedTexSubImage2D,
       compressedTexSubImage3D,
       scissor,
-      viewport,
+      viewport: viewport2,
       reset
     };
   }
@@ -29330,14 +29330,14 @@ void main() {
     getMesh(cameraXR) {
       if (this.texture !== null) {
         if (this.mesh === null) {
-          const viewport = cameraXR.cameras[0].viewport;
+          const viewport2 = cameraXR.cameras[0].viewport;
           const material = new ShaderMaterial({
             vertexShader: _occlusion_vertex,
             fragmentShader: _occlusion_fragment,
             uniforms: {
               depthColor: { value: this.texture },
-              depthWidth: { value: viewport.z },
-              depthHeight: { value: viewport.w }
+              depthWidth: { value: viewport2.z },
+              depthHeight: { value: viewport2.w }
             }
           });
           this.mesh = new Mesh(new PlaneGeometry(20, 20), material);
@@ -29745,12 +29745,12 @@ void main() {
           }
           for (let i = 0; i < views2.length; i++) {
             const view = views2[i];
-            let viewport = null;
+            let viewport2 = null;
             if (glBaseLayer !== null) {
-              viewport = glBaseLayer.getViewport(view);
+              viewport2 = glBaseLayer.getViewport(view);
             } else {
               const glSubImage = glBinding.getViewSubImage(glProjLayer, view);
-              viewport = glSubImage.viewport;
+              viewport2 = glSubImage.viewport;
               if (i === 0) {
                 renderer2.setRenderTargetTextures(
                   newRenderTarget,
@@ -29771,7 +29771,7 @@ void main() {
             camera2.matrix.decompose(camera2.position, camera2.quaternion, camera2.scale);
             camera2.projectionMatrix.fromArray(view.projectionMatrix);
             camera2.projectionMatrixInverse.copy(camera2.projectionMatrix).invert();
-            camera2.viewport.set(viewport.x, viewport.y, viewport.width, viewport.height);
+            camera2.viewport.set(viewport2.x, viewport2.y, viewport2.width, viewport2.height);
             if (i === 0) {
               cameraXR.matrix.copy(camera2.matrix);
               cameraXR.matrix.decompose(cameraXR.position, cameraXR.quaternion, cameraXR.scale);
@@ -31718,11 +31718,11 @@ void main() {
           projectObject(children[i], camera2, groupOrder, sortObjects);
         }
       }
-      function renderScene(currentRenderList2, scene2, camera2, viewport) {
+      function renderScene(currentRenderList2, scene2, camera2, viewport2) {
         const { opaque: opaqueObjects, transmissive: transmissiveObjects, transparent: transparentObjects } = currentRenderList2;
         currentRenderState.setupLightsView(camera2);
         if (_clippingEnabled === true) clipping.setGlobalState(_this.clippingPlanes, camera2);
-        if (viewport) state.viewport(_currentViewport.copy(viewport));
+        if (viewport2) state.viewport(_currentViewport.copy(viewport2));
         if (opaqueObjects.length > 0) renderObjects(opaqueObjects, scene2, camera2);
         if (transmissiveObjects.length > 0) renderObjects(transmissiveObjects, scene2, camera2);
         if (transparentObjects.length > 0) renderObjects(transparentObjects, scene2, camera2);
@@ -32988,8 +32988,108 @@ void main() {
     };
   }
 
+  // demos/anheli-rethink/browser-host.js
+  var host = {
+    canvas: document.getElementById("scene"),
+    minimap: document.getElementById("minimap"),
+    createCanvas: () => document.createElement("canvas"),
+    viewport: () => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio }),
+    onResize: (fn) => addEventListener("resize", fn),
+    onKey: (fn) => addEventListener("keydown", fn),
+    now: () => performance.now(),
+    nextFrame: (fn) => requestAnimationFrame(fn),
+    load(key) {
+      try {
+        return JSON.parse(localStorage.getItem(key));
+      } catch {
+        return null;
+      }
+    },
+    save(key, state) {
+      try {
+        localStorage.setItem(key, JSON.stringify(state));
+      } catch {
+        this.toast("\u672C\u673A\u5B58\u6863\u5931\u8D25");
+      }
+    },
+    toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.opacity = 1;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => el.style.opacity = 0, 3200);
+    },
+    stats(actions, lines, drawing2) {
+      for (const b of document.querySelectorAll("[data-act]")) b.hidden = !actions.includes(b.dataset.act);
+      document.getElementById("quote").hidden = !drawing2;
+      const stats = document.getElementById("stats");
+      stats.replaceChildren();
+      lines.forEach((line, i) => {
+        if (i) stats.append(document.createElement("br"));
+        if (i === 0) {
+          const amount = document.createElement("b");
+          amount.textContent = line.split(" ")[1];
+          stats.append("\u5B89\u5E01 ", amount, line.slice(3 + amount.textContent.length));
+        } else stats.append(line);
+      });
+    },
+    fenced: () => document.getElementById("fence").checked,
+    quote(text, finish, undo) {
+      document.querySelector("[data-act=finish]").disabled = !finish;
+      document.querySelector("[data-act=undo]").disabled = !undo;
+      document.getElementById("cost").textContent = text;
+    },
+    distance(text) {
+      document.getElementById("scale-readout").textContent = text;
+    },
+    select(name) {
+      for (const b of document.querySelectorAll("[data-view]")) b.classList.toggle("on", b.dataset.view === name);
+    },
+    bind(act2, view, quote) {
+      document.getElementById("fence").addEventListener("change", quote);
+      for (const b of document.querySelectorAll("[data-act]")) b.addEventListener("click", () => act2(b.dataset.act));
+      for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => view(b.dataset.view));
+    },
+    ready(trial, world) {
+      window.__trial = trial;
+      window.__rethink = world;
+    }
+  };
+
+  // demos/anheli-rethink/canvas-paths.js
+  function rounded(g, x, y, w, h, r) {
+    g.beginPath();
+    if (g.roundRect) {
+      g.roundRect(x, y, w, h, r);
+      return;
+    }
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r);
+    g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r);
+    g.quadraticCurveTo(x, y, x + r, y);
+    g.closePath();
+  }
+  function oval(g, x, y, a, b, angle) {
+    g.beginPath();
+    if (g.ellipse) {
+      g.ellipse(x, y, a, b, angle, 0, Math.PI * 2);
+      return;
+    }
+    g.save();
+    g.translate(x, y);
+    g.rotate(angle);
+    g.scale(a, b);
+    g.arc(0, 0, 1, 0, Math.PI * 2);
+    g.restore();
+  }
+
   // demos/anheli-rethink/scene.js
-  var canvas = document.getElementById("scene");
+  var { canvas } = host;
   var renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -33043,7 +33143,7 @@ void main() {
     return shapes.get(key);
   }
   function canvasTexture(draw, w = 256, h = 256, rx = 1, ry = 1) {
-    const c = document.createElement("canvas");
+    const c = host.createCanvas();
     c.width = w;
     c.height = h;
     draw(c.getContext("2d"), w, h);
@@ -33060,8 +33160,7 @@ void main() {
     for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
       const x = col * 32 + row % 2 * 16 - 16, y = row * 32;
       g.fillStyle = ["#6d9474", "#55755e", "#7aa382", "#628a6a"][(row + col) % 4];
-      g.beginPath();
-      g.roundRect(x + 2, y + 2, 28, 30, 7);
+      rounded(g, x + 2, y + 2, 28, 30, 7);
       g.fill();
       g.fillStyle = "rgba(255,255,240,.16)";
       g.fillRect(x + 5, y + 4, 22, 5);
@@ -33090,8 +33189,7 @@ void main() {
     for (let i = 0; i < 70; i++) {
       const x = rand() * w, y = rand() * h, r = 12 + rand() * 24;
       g.fillStyle = ["#d8c49a", "#e2d0aa", "#bfa87e", "#d0ba90"][i % 4];
-      g.beginPath();
-      g.ellipse(x, y, r, r * 0.62, rand() * 3, 0, 7);
+      oval(g, x, y, r, r * 0.62, rand() * 3);
       g.fill();
       g.strokeStyle = "rgba(120,96,60,.35)";
       g.stroke();
@@ -33121,15 +33219,14 @@ void main() {
   }
   var labels = [];
   function label(text, x, y, z, scale = 1, color = "#fff6e3") {
-    const c = document.createElement("canvas");
+    const c = host.createCanvas();
     c.width = 512;
     c.height = 96;
     const g = c.getContext("2d");
     g.font = '700 44px "Microsoft YaHei",sans-serif';
     const w = Math.min(500, g.measureText(text).width + 44);
     g.fillStyle = "rgba(52,74,60,.88)";
-    g.beginPath();
-    g.roundRect((512 - w) / 2, 10, w, 76, 20);
+    rounded(g, (512 - w) / 2, 10, w, 76, 20);
     g.fill();
     g.fillStyle = color;
     g.textAlign = "center";
@@ -33581,7 +33678,7 @@ void main() {
     return board.rotateY(ry).translate(x, y, z);
   }
   {
-    const atlas = document.createElement("canvas"), boards = [];
+    const atlas = host.createCanvas(), boards = [];
     atlas.width = 1536;
     atlas.height = 384;
     const names = ["\u745E\u4E3D\u8336\u5E84", "\u50A3\u5473\u5C0F\u5403", "\u7FE1\u7FE0\u7389\u5668", "\u70ED\u5E26\u6C34\u679C", "\u7C73\u7EBF\u9975\u4E1D", "\u7AF9\u7F16\u6742\u8D27", "\u5496\u5561\u8C46\u884C", "\u82B1\u5349\u79CD\u5B50", "\u5E03\u5339\u6210\u8863"];
@@ -34033,26 +34130,16 @@ void main() {
   }
   var SAVE_KEY = "anheli-template-trial-v1";
   var G = { coins: 1e4, energy: 100, education: 0, land: null, crops: 0, readyAt: 0, inventory: 0, treasury: 0 };
-  try {
-    const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (saved && saved.coins != null) G = { ...G, ...saved };
-  } catch (e) {
-  }
+  var saved = host.load(SAVE_KEY);
+  if (saved && saved.coins != null) G = { ...G, ...saved };
   var eduNames = ["\u672A\u5165\u5B66", "\u5C0F\u5B66", "\u521D\u4E2D", "\u9AD8\u4E2D", "\u5927\u5B66"];
   var eduCost = [0, 200, 500, 1e3, 2500];
   var eduRate = [1, 1.2, 1.5, 1.9, 2.5];
   function save() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(G));
-    } catch (e) {
-    }
+    host.save(SAVE_KEY, G);
   }
   function toast(msg) {
-    const el = document.getElementById("toast");
-    el.textContent = msg;
-    el.style.opacity = 1;
-    clearTimeout(toast._t);
-    toast._t = setTimeout(() => el.style.opacity = 0, 3200);
+    host.toast(msg);
   }
   function renderStats() {
     const actions = drawing ? ["undo", "cancel", "finish"] : ["job", "study", "rest"];
@@ -34062,9 +34149,12 @@ void main() {
       if (G.land?.pts) actions.push("zone-plant", "zone-stock", G.house ? "sellhouse" : "zone-house");
       if (G.inventory) actions.push("sell");
     }
-    for (const b of document.querySelectorAll("[data-act]")) b.hidden = !actions.includes(b.dataset.act);
-    document.getElementById("quote").hidden = !drawing;
-    document.getElementById("stats").innerHTML = "\u5B89\u5E01 <b>" + G.coins + "</b> \xB7 \u4F53\u529B " + G.energy + "/100<br>\u5B66\u5386 " + eduNames[G.education] + "\uFF08\u5DE5\u94B1\xD7" + eduRate[G.education] + "\uFF09<br>" + (G.land ? "\u571F\u5730 " + G.land.mu + "\u4EA9 \xB7 \u4F5C\u7269 " + G.crops + " \xB7 \u5E93\u5B58 " + G.inventory : "\u8FD8\u6CA1\u6709\u571F\u5730\uFF0C\u53BB\u5708\u4E00\u5757\u5427") + "<br>\u7CFB\u7EDF\u603B\u8D26 " + G.treasury;
+    host.stats(actions, [
+      "\u5B89\u5E01 " + G.coins + " \xB7 \u4F53\u529B " + G.energy + "/100",
+      "\u5B66\u5386 " + eduNames[G.education] + "\uFF08\u5DE5\u94B1\xD7" + eduRate[G.education] + "\uFF09",
+      G.land ? "\u571F\u5730 " + G.land.mu + "\u4EA9 \xB7 \u4F5C\u7269 " + G.crops + " \xB7 \u5E93\u5B58 " + G.inventory : "\u8FD8\u6CA1\u6709\u571F\u5730\uFF0C\u53BB\u5708\u4E00\u5757\u5427",
+      "\u7CFB\u7EDF\u603B\u8D26 " + G.treasury
+    ], drawing);
   }
   var player = templatePerson(0, MARKET.z + 3, "#d96f4e", "#7a4a6b", 0.55, 0, 0.62);
   player.position.y = footY(player.position.x, player.position.z);
@@ -34124,13 +34214,13 @@ void main() {
   var downX = 0;
   var downY = 0;
   canvas.addEventListener("pointerdown", (e) => {
-    downAt = e.isPrimary ? performance.now() : -Infinity;
+    downAt = e.isPrimary ? host.now() : -Infinity;
     downX = e.clientX;
     downY = e.clientY;
   });
   canvas.addEventListener("pointerup", (e) => {
-    if (!e.isPrimary || performance.now() - downAt > 260 || Math.hypot(e.clientX - downX, e.clientY - downY) > 9) return;
-    const ndc = new Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    if (!e.isPrimary || host.now() - downAt > 260 || Math.hypot(e.clientX - downX, e.clientY - downY) > 9) return;
+    const ndc = new Vector2(e.clientX / viewport.width * 2 - 1, -(e.clientY / viewport.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     const [hit] = raycaster.intersectObjects(walkSurfaces, false);
     if (hit && drawing) {
@@ -34148,7 +34238,7 @@ void main() {
       );
     }
   });
-  addEventListener("keydown", (e) => {
+  host.onKey((e) => {
     const step = 26, cur = moveTarget ? moveTarget.clone() : player.position.clone();
     if (e.key === "w" || e.key === "ArrowUp") cur.z -= step;
     else if (e.key === "s" || e.key === "ArrowDown") cur.z += step;
@@ -34226,12 +34316,12 @@ void main() {
     } else if (name === "finish") {
       if (!drawing || G.land) return;
       if (drawPts.length < 3) return toast("\u81F3\u5C11\u70B93\u4E2A\u70B9\u624D\u80FD\u6210\u4E00\u5757\u5730");
-      const q = quotePolygon(drawPts, fenceChoice.checked);
+      const q = quotePolygon(drawPts, host.fenced());
       if (q.mu < 0.5) return toast("\u8FD9\u5757\u5730\u592A\u5C0F\u4E86\uFF08" + q.mu + "\u4EA9\uFF09\uFF0C\u5708\u5927\u4E00\u70B9");
       if (G.coins < q.total) return toast(q.mu + "\u4EA9\u9700 " + q.total + " \u5B89\u5E01\uFF08\u5730\u4EF7" + q.landCost + "+\u7BF1\u7B06" + q.fenceCost + "\uFF09\uFF0C\u4F59\u989D\u4E0D\u591F");
       G.coins -= q.total;
       G.treasury += q.total;
-      G.land = { x: q.cx, z: q.cz, side: Math.round(Math.sqrt(q.area)), mu: q.mu, pts: drawPts, perimeter: q.perimeter, fenced: fenceChoice.checked };
+      G.land = { x: q.cx, z: q.cz, side: Math.round(Math.sqrt(q.area)), mu: q.mu, pts: drawPts, perimeter: q.perimeter, fenced: host.fenced() };
       drawLand();
       clearDraft();
       toast("\u4E70\u4E0B " + q.mu + "\u4EA9\uFF08" + q.area + "\u33A1\uFF0C\u5468\u957F" + q.perimeter + "\u7C73\uFF09\u82B1 " + q.total + "\uFF0C\u79BB\u96C6\u5E02" + q.distMarket + "\u7C73\uFF0C\u5730\u4EF7" + q.pricePerMu + "/\u4EA9\uFF0C\u7EF4\u62A4" + q.upkeep + "/\u5929");
@@ -34375,14 +34465,10 @@ void main() {
   var drawLine = null;
   var drawMarkers = null;
   var zoneMesh = null;
-  var fenceChoice = document.getElementById("fence");
-  fenceChoice.addEventListener("change", showQuote);
   function showQuote() {
-    const q = drawPts.length >= 3 ? quotePolygon(drawPts, fenceChoice.checked) : null;
-    const finish = document.querySelector("[data-act=finish]");
-    finish.disabled = !q || q.mu < 0.5 || q.total > G.coins;
-    document.querySelector("[data-act=undo]").disabled = !drawPts.length;
-    document.getElementById("cost").textContent = q ? `${q.mu}\u4EA9 \xB7 \u5730\u4EF7 ${q.landCost} + \u7BF1\u7B06 ${q.fenceCost} = ${q.total} \u5B89\u5E01` + (q.mu < 0.5 ? " \xB7 \u4E0D\u8DB3\u534A\u4EA9" : q.total > G.coins ? " \xB7 \u4F59\u989D\u4E0D\u8DB3" : ` \xB7 \u7EF4\u62A4 ${q.upkeep}/\u5929`) : `\u5DF2\u9009 ${drawPts.length} \u70B9 \xB7 \u81F3\u5C11 3 \u70B9\uFF0C\u8D77\u8D2D\u534A\u4EA9`;
+    const q = drawPts.length >= 3 ? quotePolygon(drawPts, host.fenced()) : null;
+    const text = q ? `${q.mu}\u4EA9 \xB7 \u5730\u4EF7 ${q.landCost} + \u7BF1\u7B06 ${q.fenceCost} = ${q.total} \u5B89\u5E01` + (q.mu < 0.5 ? " \xB7 \u4E0D\u8DB3\u534A\u4EA9" : q.total > G.coins ? " \xB7 \u4F59\u989D\u4E0D\u8DB3" : ` \xB7 \u7EF4\u62A4 ${q.upkeep}/\u5929`) : `\u5DF2\u9009 ${drawPts.length} \u70B9 \xB7 \u81F3\u5C11 3 \u70B9\uFF0C\u8D77\u8D2D\u534A\u4EA9`;
+    host.quote(text, !!q && q.mu >= 0.5 && q.total <= G.coins, drawPts.length > 0);
   }
   function disposeDrawing(m) {
     if (!m) return;
@@ -34488,8 +34574,7 @@ void main() {
     save();
     renderStats();
   }, 18e4);
-  document.querySelectorAll("#actions button").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
-  window.__trial = { act, state: () => G, player, quote: typeof quotePolygon === "function" ? quotePolygon : null };
+  host.bind(act, goView, showQuote);
   var rig = { target: new Vector3(0, 1.6, -57), dist: 15, yaw: 0.55, pitch: 0.34, goalTarget: new Vector3(0, 1.6, -57), goalDist: 15, goalYaw: 0.55, goalPitch: 0.34 };
   var views = {
     market: { target: [0, 1.6, -57], dist: 15, yaw: 0.55, pitch: 0.34 },
@@ -34506,9 +34591,8 @@ void main() {
     rig.goalDist = viewDistance(name);
     rig.goalYaw = v.yaw;
     rig.goalPitch = v.pitch;
-    document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
+    host.select(name);
   }
-  document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => goView(b.dataset.view)));
   var dragging = false;
   var lastX = 0;
   var lastY = 0;
@@ -34546,7 +34630,7 @@ void main() {
     }
   }, { passive: true });
   canvas.addEventListener("touchend", () => pinchDist = 0);
-  var mini = document.getElementById("minimap").getContext("2d");
+  var mini = host.minimap.getContext("2d");
   function drawMinimap() {
     const W = 132, H = 99, sx = W / WORLD.w, sz = H / WORLD.h;
     const px2 = (x) => (x + WORLD.w / 2) * sx, pz2 = (z) => (z + WORLD.h / 2) * sz;
@@ -34554,8 +34638,7 @@ void main() {
     mini.fillStyle = "#a8c48a";
     mini.fillRect(0, 0, W, H);
     mini.fillStyle = "#6fb6c4";
-    mini.beginPath();
-    mini.ellipse(px2(-620), pz2(-430), 150 * sx * 1.35, 150 * sz * 0.72, 0, 0, 7);
+    oval(mini, px2(-620), pz2(-430), 150 * sx * 1.35, 150 * sz * 0.72, 0);
     mini.fill();
     mini.fillRect(0, pz2(612), W, 64 * sz);
     mini.strokeStyle = "#c9b48c";
@@ -34564,13 +34647,13 @@ void main() {
     mini.moveTo(0, pz2(-60));
     mini.lineTo(W, pz2(-60));
     mini.stroke();
-    mini.setLineDash([4, 3]);
+    mini.setLineDash?.([4, 3]);
     mini.lineWidth = 1.6;
     mini.strokeStyle = "#fff2b8";
     mini.strokeRect(px2(FARM.x - 223), pz2(FARM.z - 223), 447 * sx, 447 * sz);
     mini.strokeStyle = "#ffffff";
     mini.strokeRect(px2(CAND.x - 288), pz2(CAND.z - 288), 577 * sx, 577 * sz);
-    mini.setLineDash([]);
+    mini.setLineDash?.([]);
     mini.fillStyle = "#c0392b";
     mini.beginPath();
     mini.arc(px2(0), pz2(-60), 3.4, 0, 7);
@@ -34591,26 +34674,26 @@ void main() {
     const span = name === "farm" ? FARM.side * 1.42 : WORLD.w;
     return Math.max(d, span * 0.55 / (camera.aspect * Math.tan(camera.fov * Math.PI / 360)));
   }
+  var viewport;
   function resize() {
-    const w = innerWidth, h = innerHeight;
+    viewport = host.viewport();
+    const { width: w, height: h, dpr } = viewport;
     const resetView = rig.goalDist === viewDistance(currentView);
     renderer.setSize(w, h, false);
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, w < 700 ? 1.25 : 1.5));
+    renderer.setPixelRatio(Math.min(dpr || 1, w < 700 ? 1.25 : 1.5));
     camera.aspect = w / h;
     camera.far = Math.max(4200, viewDistance("overview") + 2e3);
     if (resetView) rig.goalDist = viewDistance(currentView);
     camera.updateProjectionMatrix();
   }
-  addEventListener("resize", resize);
+  host.onResize(resize);
   resize();
   drawMinimap();
-  var distanceLabel = document.getElementById("scale-readout");
   var lastDistance = 0;
-  var previous = performance.now();
+  var previous = host.now();
   var elapsed = 0;
   function frame() {
-    requestAnimationFrame(frame);
-    const now = performance.now(), dt = Math.min((now - previous) / 1e3, 0.12), t = elapsed += dt;
+    const now = host.now(), dt = Math.min((now - previous) / 1e3, 0.12), t = elapsed += dt;
     previous = now;
     const k = 1 - Math.exp(-dt * 4.2);
     rig.target.lerp(rig.goalTarget, k);
@@ -34676,7 +34759,7 @@ void main() {
     hero.position.y = heightAt(hero.position.x, hero.position.z) + Math.sin(t * 2) * 0.02;
     if (lastDistance !== Math.round(rig.dist)) {
       lastDistance = Math.round(rig.dist);
-      distanceLabel.textContent = "\u955C\u5934\u8DDD\u79BB " + lastDistance + " \u7C73";
+      host.distance("\u955C\u5934\u8DDD\u79BB " + lastDistance + " \u7C73");
     }
     playerLabel.position.copy(player.position);
     playerLabel.position.y += 3.4;
@@ -34684,7 +34767,7 @@ void main() {
     for (const { sp: sp2, scale } of labels) {
       const d = camera.position.distanceTo(sp2.position);
       if (sp2.userData.direction) {
-        const width = 132 * d * 2 / (camera.projectionMatrix.elements[5] * innerHeight);
+        const width = 132 * d * 2 / (camera.projectionMatrix.elements[5] * viewport.height);
         sp2.scale.set(width, width * 96 / 512, 1);
         sp2.visible = d < 130 || currentView === "overview" && rig.dist > 1200 && sp2.position.x !== 0;
         continue;
@@ -34699,9 +34782,11 @@ void main() {
     renderer.shadowMap.needsUpdate = updateWorld(camera, canvas.height, scene.fog.far, placementChanged, rig);
     placementChanged = false;
     renderer.render(scene, camera);
+    host.overlay?.(renderer);
+    host.nextFrame(frame);
   }
   frame();
-  window.__rethink = { goView, rig, views, scene, renderer, flock, streetLife };
+  host.ready({ act, state: () => G, player, quote: quotePolygon }, { goView, rig, views, scene, renderer, flock, streetLife });
 })();
 </script>
 </body></html>
